@@ -1,4 +1,5 @@
-import { OgFigure, OgFlag, OgFrame, OgPortrait, OgSplit, OgTitle, ogColor, ogDisplay, ogImage, ogPct, ogPlayerPhoto } from '@/lib/og/kit';
+import { cacheLife } from 'next/cache';
+import { OgFigure, OgFlag, OgFrame, OgPortrait, OgSplit, OgTitle, ogColor, ogDisplay, ogPct, ogPlayerPhoto, ogPng, ogResponse } from '@/lib/og/kit';
 import { PLAYER_DEFAULTS } from './config';
 import { WCC_PHOTOS } from './photos';
 import { getWccGames, getWccRun, getWccSummary } from './queries';
@@ -6,8 +7,15 @@ import { withMatchRatings } from './rebase';
 import { currentOdds, fmtScore, matchState } from './status';
 
 /** `live`: the card of the live game page. */
-export function wccOgImage({ live = false }: { live?: boolean } = {}) {
-  return ogImage('World Chess Championship 2026', () => renderWccOg(live), live ? 'Gukesh vs Sindarov, live board and evaluation' : 'Gukesh vs Sindarov, exact match odds');
+export async function wccOgImage({ live = false }: { live?: boolean } = {}) {
+  return ogResponse(await wccOgPng(live));
+}
+
+/** Cached, with the data's tags, so a revalidation redraws it before the route is prerendered again (see ogPng). */
+async function wccOgPng(live: boolean) {
+  'use cache';
+  cacheLife('hours');
+  return ogPng('World Chess Championship 2026', () => renderWccOg(live), live ? 'Gukesh vs Sindarov, live board and evaluation' : 'Gukesh vs Sindarov, exact match odds');
 }
 
 const PORTRAIT = { width: 248, height: 324 };

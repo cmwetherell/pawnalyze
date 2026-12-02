@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { cacheLife } from 'next/cache';
 import { ImageResponse } from 'next/og';
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 
@@ -72,27 +73,57 @@ const why = (err: unknown) => (err instanceof Error ? `${err.name}: ${err.messag
 
 /**
  * OG images are prerendered at build time, so a transient database error must not fail the deploy: on any failure the card
- * falls back, first to Satori's own font, then to a plain title card.
+ * falls back, first to Satori's own font, then to a plain title card. `fallback` says whether it did.
  */
-export async function ogImage(title: string, card: () => Promise<ReactElement> | ReactElement, subtitle = 'Live odds and board-prize race, updated after every round'): Promise<Response> {
+async function renderOg(title: string, card: () => Promise<ReactElement> | ReactElement, subtitle: string): Promise<{ response: Response; fallback: boolean }> {
   const fonts = loadFonts();
   const plain = <OgFrame><OgTitle size={72} sub={subtitle}>{title}</OgTitle></OgFrame>;
   let node = plain;
+  let fallback = false;
   try {
     node = await card();
   } catch (err) {
+    fallback = true;
     console.error(`[og] ${title} failed, using fallback card: ${why(err)}`);
   }
   try {
-    return await draw(node, fonts);
+    return { response: await draw(node, fonts), fallback };
   } catch (err) {
     console.error(`[og] ${title} could not be drawn: ${why(err)}`);
   }
   try {
-    return await draw(node, []);
+    return { response: await draw(node, []), fallback: true };
   } catch {
-    return draw(plain, []);
+    return { response: await draw(plain, []), fallback: true };
   }
+}
+
+const DEFAULT_SUBTITLE = 'Live odds and board-prize race, updated after every round';
+
+/** A card drawn on every request. Only for cards that read no data: a card that does goes through ogPng. */
+export async function ogImage(title: string, card: () => Promise<ReactElement> | ReactElement, subtitle = DEFAULT_SUBTITLE): Promise<Response> {
+  return (await renderOg(title, card, subtitle)).response;
+}
+
+/**
+ * The card's PNG bytes, for a card that reads data. Call it only inside a `'use cache'` function, and serve the bytes
+ * with ogResponse.
+ *
+ * With cacheComponents, Next.js prerenders an image route twice: once to fill its caches, then again expecting the
+ * Response within a single task. Drawing takes longer than that (the renderer and its wasm load on a cold instance), so a
+ * card drawn in the handler fails every revalidation with "used IO that was not cached" and the stale build-time card is
+ * served forever. Cached bytes are ready in the second pass. A fallback card is kept only for minutes, so a transient
+ * failure heals quickly.
+ */
+export async function ogPng(title: string, card: () => Promise<ReactElement> | ReactElement, subtitle = DEFAULT_SUBTITLE): Promise<Uint8Array> {
+  const { response, fallback } = await renderOg(title, card, subtitle);
+  if (fallback) cacheLife('minutes');
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+/** Serves bytes from ogPng. */
+export function ogResponse(png: Uint8Array): Response {
+  return new Response(png, { headers: { 'Content-Type': 'image/png' } });
 }
 
 // ---- Words

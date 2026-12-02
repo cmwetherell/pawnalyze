@@ -1,4 +1,5 @@
-import { OgFigure, OgFlag, OgFrame, OgMedal, OgPips, OgRow, OgTitle, clip, ogColor, ogDisplay, ogImage, ogMedalColor, ogPct } from '@/lib/og/kit';
+import { cacheLife } from 'next/cache';
+import { OgFigure, OgFlag, OgFrame, OgMedal, OgPips, OgRow, OgTitle, clip, ogColor, ogDisplay, ogMedalColor, ogPct, ogPng, ogResponse } from '@/lib/og/kit';
 import { BOARD_LABELS, N_ROUNDS, OLYMPIAD_EVENTS, boardLabel } from './config';
 import { MEDAL_WORD, contenders, medalPlaces } from './medals';
 import { ordinal } from './odds';
@@ -17,8 +18,15 @@ const surname = (raw: string, max: number) => clip(raw.split(',')[0].trim(), max
 const stageOf = (round: number, before: string) => (round >= N_ROUNDS ? 'Final' : round > 0 ? `After round ${round} of ${N_ROUNDS}` : before);
 
 /** Social card: the top five gold odds; once it is over, the podium. Falls back to a title card before the first run. */
-export function olympiadOgImage(event: OlympiadEvent) {
-  return ogImage(titleOf(event), () => renderOlympiadOg(event));
+export async function olympiadOgImage(event: OlympiadEvent) {
+  return ogResponse(await olympiadOgPng(event));
+}
+
+/** Cached, with the data's tags, so a revalidation redraws it before the route is prerendered again (see ogPng). */
+async function olympiadOgPng(event: OlympiadEvent) {
+  'use cache';
+  cacheLife('hours');
+  return ogPng(titleOf(event), () => renderOlympiadOg(event));
 }
 
 async function renderOlympiadOg(event: OlympiadEvent) {
@@ -80,8 +88,14 @@ async function podium(event: OlympiadEvent, byId: Map<number, Team>) {
 }
 
 /** Social card for the board prizes: gold, silver and bronze on each of the five boards. */
-export function boardRaceOgImage(event: OlympiadEvent) {
-  return ogImage(`${titleOf(event)} board prizes`, () => renderBoardRaceOg(event));
+export async function boardRaceOgImage(event: OlympiadEvent) {
+  return ogResponse(await boardRaceOgPng(event));
+}
+
+async function boardRaceOgPng(event: OlympiadEvent) {
+  'use cache';
+  cacheLife('hours');
+  return ogPng(`${titleOf(event)} board prizes`, () => renderBoardRaceOg(event));
 }
 
 async function renderBoardRaceOg(event: OlympiadEvent) {
@@ -130,8 +144,14 @@ async function renderBoardRaceOg(event: OlympiadEvent) {
 }
 
 /** Social card for one player in the board-prize race. */
-export function playerOgImage(event: OlympiadEvent, fideId: number) {
-  return ogImage(`${titleOf(event)} board prizes`, () => renderPlayerOg(event, fideId));
+export async function playerOgImage(event: OlympiadEvent, fideId: number) {
+  return ogResponse(await playerOgPng(event, fideId));
+}
+
+async function playerOgPng(event: OlympiadEvent, fideId: number) {
+  'use cache';
+  cacheLife('hours');
+  return ogPng(`${titleOf(event)} board prizes`, () => renderPlayerOg(event, fideId));
 }
 
 async function renderPlayerOg(event: OlympiadEvent, fideId: number) {
