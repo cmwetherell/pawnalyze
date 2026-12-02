@@ -26,7 +26,9 @@ async function renderWccOg(live: boolean) {
   const state = matchState(games, run?.params.g1_white ?? null);
   const rebased = run ? await withMatchRatings(run, [stored], state) : null;
   const summary = rebased?.summaries[0] ?? null;
-  const p1 = state.winner ? (state.winner === 1 ? 1 : 0) : rebased && summary ? currentOdds(summary, rebased.run, state).pWin1 : null;
+  // The odds as they stand after the latest result, not the stored run's (that run may predate several games).
+  const odds = !state.winner && rebased && summary ? currentOdds(summary, rebased.run, state) : null;
+  const p1 = state.winner ? (state.winner === 1 ? 1 : 0) : odds?.pWin1 ?? null;
   const { gukesh, sindarov } = WCC_PHOTOS;
   const score = state.winner
     ? `${PLAYER_DEFAULTS[state.winner].shortName} is World Champion`
@@ -62,9 +64,9 @@ async function renderWccOg(live: boolean) {
           <OgPortrait src={ogPlayerPhoto(sindarov.cutoutOg.src)} field={ogColor['p2-field']} {...PORTRAIT} />
         </div>
         {p1 !== null && <div style={{ display: 'flex', flexDirection: 'column', marginTop: 16 }}><OgSplit share={p1} /></div>}
-        {p1 !== null && summary && run && (
+        {odds && run && (
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12, fontSize: 22, color: ogColor['ink-2'] }}>
-            <span>{`Chance to win the match. ${ogPct(summary.pTb)} go to tiebreaks.`}</span>
+            <span>{`Chance to win the match. ${ogPct(odds.pTb)} go to tiebreaks.`}</span>
             <span>{`Exact odds, confirmed by ${run.nSims.toLocaleString('en-US')} simulations`}</span>
           </div>
         )}

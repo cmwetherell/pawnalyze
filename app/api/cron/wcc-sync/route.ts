@@ -26,7 +26,7 @@ function target(b: BroadcastGame, row: Row | undefined, nowMs: number) {
 }
 
 /**
- * Every 15 minutes (vercel.json):
+ * Every 5 minutes (vercel.json):
  * 1. Sync classical results from the official Lichess broadcast into wcc_2026_games (live while a
  *    game is on, final once Lichess marks the round finished).
  * 2. Once a game is over, save one Kalshi + Polymarket snapshot for it (raw.after_game = N), unless
