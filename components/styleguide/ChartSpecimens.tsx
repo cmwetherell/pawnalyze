@@ -48,7 +48,7 @@ export function ChartSpecimens() {
         </Specimen>
         <Specimen name="LineChart, selected point and area" from="charts/LineChart" note="Click or arrow to choose a position.">
           <LineChart
-            caption="Complexity of each position, Byrne against Fischer, 1956" ariaLabel="Complexity peaks at 94 after 17. Kf1" height={{ desktop: 300, phone: 240 }}
+            caption="Complexity of each position, Byrne against Fischer, 1956" ariaLabel="Complexity peaks at 94 after 14... Qb6" height={{ desktop: 300, phone: 240 }}
             series={[{ id: 'w', label: 'Complexity', short: 'Score', values: MOVES.map(m => m.c), tone: 'ink', emphasis: 'strong' }]} area={{ series: 'w', mode: 'zero' }}
             x={{ labels: MOVES.map(m => (m.ply === 0 ? '0' : String(Math.ceil(m.ply / 2)))), every: { desktop: 10, phone: 20 } }} y={{ min: 0, max: 100, ticks: [0, 50, 100], format: 'int' }} selected={ply} onSelect={setPly}
             table={{ columns: ['Ply', 'Complexity'], rows: MOVES.map(m => [m.ply, m.c]) }}

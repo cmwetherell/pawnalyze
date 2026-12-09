@@ -1,13 +1,13 @@
-import { START_FEN } from '@/lib/live/pgn';
 import goc from './game-of-the-century.json';
 import { sideToMove, type Position } from './input';
 
-export interface ExamplePosition { label: 'Low' | 'Medium' | 'High'; name: string; fen: string; /** From the Elocator API. */ score: number }
+export interface ExamplePosition { label: 'Easy' | 'Middle' | 'Very hard'; name: string; fen: string; /** From the Elocator API. */ score: number }
 
+/** Mined from Elocator's held-out test positions: 2000+ over-the-board games. */
 export const EXAMPLE_POSITIONS: ExamplePosition[] = [
-  { label: 'Low', name: 'Start position', fen: START_FEN, score: 3 },
-  { label: 'Medium', name: 'Middlegame', fen: 'r1bq1nk1/4r2p/pp2pNpQ/2ppP3/8/2PB4/PP3PPP/R3R1K1 b - - 2 21', score: 58 },
-  { label: 'High', name: 'Sharp position', fen: '2kr3r/ppqb4/3p1b1p/2pPnpp1/NPP1p1nP/6PB/PB2PPN1/2RQ1RK1 w - - 0 1', score: 100 },
+  { label: 'Easy', name: 'Recapture the rook', fen: 'r2R2k1/2q2ppp/pp2pn2/4p3/2P5/1PN1QPP1/P3P1KP/R7 b - - 0 19', score: 5 },
+  { label: 'Middle', name: 'Middlegame', fen: 'r2q1rk1/ppp1nppp/1b4b1/1B1pP3/3Pn3/1QN1BN1P/PP3PP1/R4RK1 b - - 6 14', score: 51 },
+  { label: 'Very hard', name: 'Sharp middlegame', fen: 'r1b2rk1/pppq4/3p2pb/2nN4/2P2P2/3PR1P1/PP1Q2BP/5RK1 b - - 0 20', score: 100 },
 ];
 
 const TAGS = `[Event "Third Rosenwald Trophy"]
@@ -45,6 +45,6 @@ export const EXAMPLE_GAME = {
   pgn: `${TAGS}\n\n${LINES}`,
   moves: LINES.replace(/\n/g, ' '),
   positions,
-  /** The hardest position of the game: after 17. Kf1. */
-  showcasePly: 33,
+  /** The hardest position of the game: after 14... Qb6. */
+  showcasePly: positions.reduce((a, p) => ((p.complexity ?? 0) > (a.complexity ?? 0) ? p : a)).ply,
 };
