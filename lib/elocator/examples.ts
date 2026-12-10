@@ -6,8 +6,8 @@ export interface ExamplePosition { label: 'Easy' | 'Middle' | 'Very hard'; name:
 /** Mined from Elocator's held-out test positions: 2000+ over-the-board games. */
 export const EXAMPLE_POSITIONS: ExamplePosition[] = [
   { label: 'Easy', name: 'Recapture the rook', fen: 'r2R2k1/2q2ppp/pp2pn2/4p3/2P5/1PN1QPP1/P3P1KP/R7 b - - 0 19', score: 5 },
-  { label: 'Middle', name: 'Middlegame', fen: 'r2q1rk1/ppp1nppp/1b4b1/1B1pP3/3Pn3/1QN1BN1P/PP3PP1/R4RK1 b - - 6 14', score: 51 },
-  { label: 'Very hard', name: 'Sharp middlegame', fen: 'r1b2rk1/pppq4/3p2pb/2nN4/2P2P2/3PR1P1/PP1Q2BP/5RK1 b - - 0 20', score: 100 },
+  { label: 'Middle', name: 'Middlegame', fen: 'r2q1rk1/ppp1nppp/1b4b1/1B1pP3/3Pn3/1QN1BN1P/PP3PP1/R4RK1 b - - 6 14', score: 46 },
+  { label: 'Very hard', name: 'Sharp middlegame', fen: 'r1b2rk1/pppq4/3p2pb/2nN4/2P2P2/3PR1P1/PP1Q2BP/5RK1 b - - 0 20', score: 98 },
 ];
 
 const TAGS = `[Event "Third Rosenwald Trophy"]
@@ -45,6 +45,6 @@ export const EXAMPLE_GAME = {
   pgn: `${TAGS}\n\n${LINES}`,
   moves: LINES.replace(/\n/g, ' '),
   positions,
-  /** The hardest position of the game: after 14... Qb6. */
+  /** The hardest position of the game: after 15... Nxc3. */
   showcasePly: positions.reduce((a, p) => ((p.complexity ?? 0) > (a.complexity ?? 0) ? p : a)).ply,
 };
