@@ -3,6 +3,7 @@ import type { GameResult, PlayerId, PlayerKey, RunRatings, Stage, TbStage, TimeC
 export const WCC_SLUG = 'world-chess-championship-2026';
 export const WCC_HREF = `/${WCC_SLUG}`;
 export const WCC_TITLE = 'World Chess Championship 2026';
+export const LICHESS_BROADCAST_ID = 'qfkdt8mn';
 
 export const N_CLASSICAL = 14;
 /** 7½ points, in half-points. */

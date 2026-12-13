@@ -1,5 +1,3 @@
 {
-  "crons": [
-    { "path": "/api/cron/wcc-sync", "schedule": "*/5 * * * *" }
-  ]
+  "crons": []
 }

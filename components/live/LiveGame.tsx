@@ -29,8 +29,7 @@ import { BroadcastFeed, RoundsStore, defaultRound, type FeedSnapshot, type Round
 import { fenKey, fmtEval, parseLiveGame, type Color, type Evaluation, type LivePosition } from '@/lib/live/pgn';
 import { complexityInputs, createComplexityStore, createEvalStore, evalInputs } from '@/lib/live/scores';
 import { playerTone, type Tone } from '@/lib/theme/tones';
-import { CLASSICAL_SCHEDULE, G1_WHITE, PLAYER_DEFAULTS, WCC_HREF } from '@/lib/wcc/config';
-import { LICHESS_BROADCAST_ID } from '@/lib/wcc/lichess';
+import { CLASSICAL_SCHEDULE, G1_WHITE, LICHESS_BROADCAST_ID, PLAYER_DEFAULTS, WCC_HREF } from '@/lib/wcc/config';
 import { other, whiteInGame } from '@/lib/wcc/match';
 import type { HalfPoints, PlayerId } from '@/lib/wcc/types';
 import { LiveCharts, type ChartPoint } from './LiveCharts';
