@@ -81,8 +81,13 @@ export async function readOdds(event: WrbEvent): Promise<OddsPoint[]> {
   return rows.map(r => ({ seq: r.seq, fideId: r.fide_id, pTop4: Number(r.p_top4), pFinal: Number(r.p_final), pTitle: Number(r.p_title) }));
 }
 
+/** The states with a forecast that is still good: no result of a round it knew has come in or changed since. */
 export async function readOddsSeqs(event: WrbEvent): Promise<Set<number>> {
-  const rows = await db().selectFrom('wrb_2026_odds').select('seq').distinct().where('event', '=', event).execute();
+  const { rows } = await sql<{ seq: number }>`
+    SELECT o.seq FROM (SELECT seq, min(created_at) AS made FROM wrb_2026_odds WHERE event = ${event} GROUP BY seq) o
+    WHERE NOT EXISTS (
+      SELECT 1 FROM wrb_2026_games g
+      WHERE g.event = ${event} AND g.stage = 'swiss' AND g.number <= o.seq AND g.result IS NOT NULL AND g.updated_at > o.made)`.execute(db());
   return new Set(rows.map(r => r.seq));
 }
 
@@ -140,12 +145,14 @@ export async function writeGames(event: WrbEvent, games: WrbGame[]): Promise<voi
     .onConflict(oc => oc.column('game_id').doUpdateSet(eb => ({
       board: eb.ref('excluded.board'), white_id: eb.ref('excluded.white_id'), black_id: eb.ref('excluded.black_id'),
       white_name: eb.ref('excluded.white_name'), black_name: eb.ref('excluded.black_name'), result: eb.ref('excluded.result'),
-      updated_at: eb.ref('excluded.updated_at'),
+      // When the result last changed: older forecasts are made again.
+      updated_at: sql<Date>`CASE WHEN wrb_2026_games.result IS DISTINCT FROM excluded.result THEN excluded.updated_at ELSE wrb_2026_games.updated_at END`,
     })))
     .execute());
 }
 
 export async function writeOdds(event: WrbEvent, seq: number, odds: WrbOdds[], sims: number): Promise<void> {
+  await db().deleteFrom('wrb_2026_odds').where('event', '=', event).where('seq', '=', seq).execute();
   await inChunks(odds, chunk => db().insertInto('wrb_2026_odds')
     .values(chunk.map(o => ({ event, seq, fide_id: o.fideId, p_top4: o.pTop4, p_final: o.pFinal, p_title: o.pTitle, n_sims: sims, created_at: new Date() })))
     .onConflict(oc => oc.columns(['event', 'seq', 'fide_id']).doNothing())

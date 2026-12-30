@@ -9,16 +9,31 @@ import { forecast } from './simulate';
 import { fetchPlayers, fetchRoundGames, fetchRounds } from './sources';
 import { knockoutMatches } from './standings';
 import { ensureTables, readGames, readOddsSeqs, readPlayers, readRounds, writeGames, writeOdds, writePlayers, writeRounds } from './store';
-import type { WrbEvent, WrbGame } from './types';
+import type { WrbEvent, WrbGame, WrbRound } from './types';
 
 export const N_SIMS = 10_000;
 /** Lichess limits how fast one address may ask. */
-const PAUSE_MS = 1_200;
+const PAUSE_MS = 2_000;
+/** What it asks for after a 429. */
+const QUIET_MS = 62_000;
 /** No new work after this long, so a pass ends before the next one starts. */
 const BUDGET_MS = 120_000;
 
-const pause = () => new Promise(resolve => setTimeout(resolve, PAUSE_MS));
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const pause = () => wait(PAUSE_MS);
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+const isLimited = (err: unknown) => /HTTP 429/.test(message(err));
+
+/** Runs a request again after a minute of quiet when Lichess says there were too many, if the pass has time for it. */
+async function patient<T>(request: () => Promise<T>, stopAt: number): Promise<T> {
+  try {
+    return await request();
+  } catch (err) {
+    if (!isLimited(err) || Date.now() + QUIET_MS > stopAt) throw err;
+    await wait(QUIET_MS);
+    return request();
+  }
+}
 
 export interface EventReport { event: WrbEvent; state: 'over' | 'synced' | 'failed'; changed: boolean; games: number; forecasts: number[]; notes: string[] }
 
@@ -27,8 +42,9 @@ export async function syncAll(now = Date.now()): Promise<{ skipped?: string; eve
   const stopAt = now + BUDGET_MS;
   await ensureTables();
   const events: EventReport[] = [];
-  // Blitz first: that is what is being played.
-  for (const event of [...BLITZ_EVENTS, ...RAPID_EVENTS]) {
+  // Blitz first: that is what is being played. The two sections take turns, so a limit never keeps the same one waiting.
+  const turn = Math.floor(now / 180_000) % 2 === 0;
+  for (const event of [...(turn ? BLITZ_EVENTS : [...BLITZ_EVENTS].reverse()), ...RAPID_EVENTS]) {
     const report: EventReport = { event, state: 'synced', changed: false, games: 0, forecasts: [], notes: [] };
     events.push(report);
     try {
@@ -40,7 +56,7 @@ export async function syncAll(now = Date.now()): Promise<{ skipped?: string; eve
       if (WRB_EVENTS[event].kind === 'blitz' && report.forecasts.length === 0) report.forecasts = await forecastMissing(event, stopAt).catch(() => []);
       console.warn(`[wrb] ${event}: ${message(err)}`);
       // Lichess asks for a full minute of quiet after this.
-      if (/HTTP 429/.test(message(err))) break;
+      if (isLimited(err)) break;
     }
   }
   return { events };
@@ -59,7 +75,7 @@ async function syncEvent(event: WrbEvent, report: EventReport, stopAt: number): 
   const cfg = WRB_EVENTS[event];
   if (await isOver(event)) { report.state = 'over'; return; }
 
-  const { players, unmatched, error } = await fetchPlayers(event);
+  const { players, unmatched, error } = await patient(() => fetchPlayers(event), stopAt);
   if (error) report.notes.push(error);
   if (unmatched.length) report.notes.push(`${unmatched.length} chess-results names without a Lichess player`);
   await writePlayers(event, players);
@@ -67,10 +83,15 @@ async function syncEvent(event: WrbEvent, report: EventReport, stopAt: number): 
 
   const stored = await readGames(event);
   const store = async (games: WrbGame[]) => { await writeGames(event, games); report.games += games.length; };
+  // Every broadcast of the event first: a round is complete only when all of its boards are in.
+  const broadcasts: WrbRound[][] = [];
   for (const tour of cfg.tours) {
     await pause();
-    const rounds = await fetchRounds(tour);
+    const rounds = await patient(() => fetchRounds(tour), stopAt);
     await writeRounds(event, rounds);
+    broadcasts.push(rounds);
+  }
+  for (const rounds of broadcasts) {
     // Only rounds that have begun and lack a result. Lichess streams a round of many boards slowly, so catching up takes
     // a few passes; every round is stored as it comes.
     const missing = rounds.filter(r => {
@@ -81,7 +102,7 @@ async function syncEvent(event: WrbEvent, report: EventReport, stopAt: number): 
     for (const round of missing) {
       if (Date.now() > stopAt) { report.notes.push('more rounds in the next pass'); break; }
       await pause();
-      await store(await fetchRoundGames(round));
+      await store(await patient(() => fetchRoundGames(round), stopAt));
     }
   }
 
