@@ -9,7 +9,7 @@ import { forecast } from './simulate';
 import { fetchPlayers, fetchRoundGames, fetchRounds } from './sources';
 import { knockoutMatches } from './standings';
 import { ensureTables, readGames, readOddsSeqs, readPlayers, readRounds, writeGames, writeOdds, writePlayers, writeRounds } from './store';
-import type { WrbEvent, WrbGame } from './types';
+import type { WrbEvent, WrbGame, WrbRound } from './types';
 
 export const N_SIMS = 10_000;
 /** Lichess limits how fast one address may ask. */
@@ -83,10 +83,15 @@ async function syncEvent(event: WrbEvent, report: EventReport, stopAt: number): 
 
   const stored = await readGames(event);
   const store = async (games: WrbGame[]) => { await writeGames(event, games); report.games += games.length; };
+  // Every broadcast of the event first: a round is complete only when all of its boards are in.
+  const broadcasts: WrbRound[][] = [];
   for (const tour of cfg.tours) {
     await pause();
     const rounds = await patient(() => fetchRounds(tour), stopAt);
     await writeRounds(event, rounds);
+    broadcasts.push(rounds);
+  }
+  for (const rounds of broadcasts) {
     // Only rounds that have begun and lack a result. Lichess streams a round of many boards slowly, so catching up takes
     // a few passes; every round is stored as it comes.
     const missing = rounds.filter(r => {
