@@ -2,16 +2,16 @@
  * One pass of the World Rapid and Blitz sync, run by the cron route: rounds, players and results from Lichess and
  * chess-results into the wrb_2026_* tables, then a blitz forecast for every state that has none yet.
  */
-import { BLITZ_EVENTS, RAPID_EVENTS, SYNC_ENDS_AT, WRB_EVENTS } from './config';
+import { BLITZ_EVENTS, RAPID_EVENTS, SYNC_ENDS_AT, WHOLE_STAGE, WRB_EVENTS } from './config';
 import { modelFor } from './model';
 import { KO_SEQ, champion, finishedKnockoutGames, lastCompleteRound } from './progress';
 import { forecast } from './simulate';
 import { fetchPlayers, fetchRoundGames, fetchRounds } from './sources';
-import { knockoutMatches } from './standings';
+import { knockoutMatches, stageDecided } from './standings';
 import { ensureTables, readGames, readOddsSeqs, readPlayers, readRounds, writeGames, writeOdds, writePlayers, writeRounds } from './store';
 import type { WrbEvent, WrbGame, WrbRound } from './types';
 
-export const N_SIMS = 10_000;
+export const N_SIMS = 2_500;
 /** Lichess limits how fast one address may ask. */
 const PAUSE_MS = 2_000;
 /** What it asks for after a 429. */
@@ -87,7 +87,7 @@ async function syncEvent(event: WrbEvent, report: EventReport, stopAt: number): 
   const broadcasts: WrbRound[][] = [];
   for (const tour of cfg.tours) {
     await pause();
-    const rounds = await patient(() => fetchRounds(tour), stopAt);
+    const rounds = (await patient(() => fetchRounds(tour), stopAt)).map(r => stageStatus(r, stored));
     await writeRounds(event, rounds);
     broadcasts.push(rounds);
   }
@@ -95,18 +95,28 @@ async function syncEvent(event: WrbEvent, report: EventReport, stopAt: number): 
     // Only rounds that have begun and lack a result. Lichess streams a round of many boards slowly, so catching up takes
     // a few passes; every round is stored as it comes.
     const missing = rounds.filter(r => {
+      // Its next games are added as they are paired, so it is read until the stage is decided.
+      if (r.number === WHOLE_STAGE && r.stage !== 'swiss' && stageDecided(stored, r.stage)) return false;
       if (r.status === 'scheduled' && (r.startsAt === null || Date.parse(r.startsAt) > Date.now())) return false;
       const own = stored.filter(g => g.roundId === r.roundId);
-      return own.length === 0 || own.some(g => g.result === null);
+      return r.number === WHOLE_STAGE || own.length === 0 || own.some(g => g.result === null);
     });
     for (const round of missing) {
       if (Date.now() > stopAt) { report.notes.push('more rounds in the next pass'); break; }
       await pause();
-      await store(await patient(() => fetchRoundGames(round), stopAt));
+      const games = await patient(() => fetchRoundGames(round), stopAt);
+      await store(games);
+      if (round.number === WHOLE_STAGE) await writeRounds(event, [stageStatus(round, games)]);
     }
   }
 
   if (cfg.kind === 'blitz') report.forecasts = await forecastMissing(event, stopAt);
+}
+
+/** Between two games Lichess calls a round that holds a whole stage finished. It is live from its first game until every match has a winner. */
+function stageStatus(round: WrbRound, games: WrbGame[]): WrbRound {
+  if (round.number !== WHOLE_STAGE || round.stage === 'swiss' || !games.some(g => g.stage === round.stage)) return round;
+  return { ...round, status: stageDecided(games, round.stage) ? 'finished' : 'live' };
 }
 
 /** A forecast after every completed round (the past ones too, so the chart has a history) and after every knockout game. */

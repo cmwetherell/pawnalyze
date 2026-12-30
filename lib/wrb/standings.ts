@@ -98,6 +98,12 @@ export interface KnockoutMatch {
   winner: number | null;
 }
 
+/** Every match of the stage has a winner. */
+export function stageDecided(games: WrbGame[], stage: 'semi' | 'final'): boolean {
+  const matches = knockoutMatches(games).filter(m => m.stage === stage);
+  return matches.length === (stage === 'semi' ? 2 : 1) && matches.every(m => m.winner !== null);
+}
+
 /** The matches that have at least one game on the boards, from the games themselves. */
 export function knockoutMatches(games: WrbGame[]): KnockoutMatch[] {
   const out = new Map<string, KnockoutMatch>();

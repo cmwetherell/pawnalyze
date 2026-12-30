@@ -2,7 +2,7 @@
  * Where the World Rapid and Blitz pages get their data: the official Lichess broadcasts (rounds, pairings, results) and
  * chess-results (official ranks and tiebreaks). Both are public and keyless; only the sync cron calls them.
  */
-import { WRB_EVENTS, parseRoundName, type TourConfig } from './config';
+import { WHOLE_STAGE, WRB_EVENTS, parseRoundName, type TourConfig } from './config';
 import type { WrbEvent, WrbGame, WrbPlayer, WrbResult, WrbRound } from './types';
 
 const LICHESS = 'https://lichess.org';
@@ -43,6 +43,8 @@ export const fetchRoundGames = async (round: WrbRound): Promise<WrbGame[]> => pa
 export function parseGames(pgn: string, rounds: WrbRound[]): WrbGame[] {
   const byId = new Map(rounds.map(r => [r.roundId, r]));
   const boards = new Map<string, number>();
+  /** Games so far of each match, for a round that holds a whole stage: they come in the order they are played. */
+  const played = new Map<string, number>();
   return pgn.split(/\n\s*\n(?=\[Event )/).flatMap((text): WrbGame[] => {
     const h: Record<string, string> = {};
     for (const m of text.matchAll(/^\[(\w+) "((?:[^"\\]|\\.)*)"\]\s*$/gm)) h[m[1]] = m[2].replace(/\\(.)/g, '$1');
@@ -51,8 +53,14 @@ export function parseGames(pgn: string, rounds: WrbRound[]): WrbGame[] {
     if (!round || !h.White || !h.Black) return [];
     const board = (boards.get(roundId) ?? 0) + 1;
     boards.set(roundId, board);
+    let { number } = round;
+    if (number === WHOLE_STAGE) {
+      const match = `${roundId}:${[h.WhiteFideId || h.White, h.BlackFideId || h.Black].sort().join(':')}`;
+      number = (played.get(match) ?? 0) + 1;
+      played.set(match, number);
+    }
     return [{
-      gameId, roundId, stage: round.stage, number: round.number, board,
+      gameId, roundId, stage: round.stage, number, board,
       whiteId: Number(h.WhiteFideId) || null, blackId: Number(h.BlackFideId) || null, whiteName: h.White, blackName: h.Black,
       result: RESULTS.has(h.Result) ? h.Result as WrbResult : null,
     }];
