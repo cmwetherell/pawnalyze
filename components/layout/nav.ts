@@ -11,6 +11,8 @@ export const MAIN_LINKS: NavLink[] = [
 
 /** This year's events, newest first: menu and footer. */
 export const TOURNAMENT_LINKS: NavLink[] = [
+  { href: '/world-blitz-championship-2026', label: 'World Blitz 2026' },
+  { href: '/world-rapid-championship-2026', label: 'World Rapid 2026' },
   { href: '/world-chess-championship-2026', label: 'World Championship 2026' },
   { href: '/simulations/chess-olympiad-2026', label: 'Chess Olympiad 2026' },
   { href: '/simulations/womens-chess-olympiad-2026', label: 'Women’s Chess Olympiad 2026' },

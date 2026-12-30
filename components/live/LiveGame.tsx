@@ -56,7 +56,7 @@ export function LiveGame({ results }: { results: GameResults }) {
   const otherRound = useUrlParam('round');
 
   if (otherRound && /^\w{8}$/.test(otherRound)) {
-    return <GameView key={otherRound} round={{ id: otherRound, gameNo: 0, startsAt: null, ongoing: true, finished: false }} />;
+    return <GameView key={otherRound} round={{ id: otherRound, gameNo: 0, startsAt: null, finished: false }} />;
   }
   const auto = rounds && now !== null ? defaultRound(rounds, now) : null;
   const round = rounds?.find(r => r.gameNo === wanted) ?? auto;
@@ -118,7 +118,7 @@ function GamePicker({ rounds, results, current, clock, onPick }: GamePickerProps
 
 // ------------------------------------------------------------------ one game
 
-function StatusTag({ feed, round, now }: { feed: FeedSnapshot; round: RoundInfo; now: number | null }) {
+function StatusTag({ feed, round, now }: { feed: FeedSnapshot; round: GameViewProps['round']; now: number | null }) {
   const started = (feed.game?.positions.length ?? 0) > 1;
   let tone: TagTone = 'neutral';
   let text: ReactNode;
@@ -150,20 +150,32 @@ function sideInfo(headers: Record<string, string>, c: Color, gameNo: number): Si
   const drawn = white === null || headers[k] ? null : c === 'w' ? white : other(white);
   const id = ([1, 2] as PlayerId[]).find(p => PLAYER_DEFAULTS[p].fideId === fide) ?? drawn;
   return {
-    name: id ? PLAYER_DEFAULTS[id].shortName : headers[k] ?? k,
+    name: id ? PLAYER_DEFAULTS[id].shortName : headers[k]?.split(',')[0] ?? k,
     rating: headers[`${k}Elo`] ?? null,
-    tone: playerTone(id ?? (c === 'w' ? 1 : 2)),
+    // Orange and blue belong to the two players of the match.
+    tone: gameNo > 0 ? playerTone(id ?? (c === 'w' ? 1 : 2)) : c === 'w' ? 'series-3' : 'series-4',
   };
 }
 
-function GameView({ round }: { round: RoundInfo }) {
+interface GameViewProps {
+  round: Pick<RoundInfo, 'id' | 'gameNo' | 'startsAt' | 'finished'>;
+  /** A game of a round with several boards, by its Lichess id; without it, the match game or the first to arrive. */
+  gameId?: string;
+  /** Over the names: "Round 14, board 1". */
+  label?: string;
+  /** Between the game and its charts: the other boards. */
+  children?: ReactNode;
+}
+
+/** One broadcast game: board, clocks, moves, evaluation and complexity. */
+export function GameView({ round, gameId, label, children }: GameViewProps) {
   const isMatch = round.gameNo > 0;
   const [feed] = useState(() => new BroadcastFeed({
     roundId: round.id,
     finished: round.finished,
     pick: isMatch
       ? h => [h.WhiteFideId, h.BlackFideId].map(Number).sort().join() === [PLAYER_DEFAULTS[1].fideId, PLAYER_DEFAULTS[2].fideId].sort().join()
-      : firstGamePicker(),
+      : gameId ? h => (h.GameURL ?? '').endsWith(`/${gameId}`) : firstGamePicker(),
   }));
   const [evalStore] = useState(() => createEvalStore());
   const [complexityStore] = useState(() => createComplexityStore());
@@ -242,6 +254,7 @@ function GameView({ round }: { round: RoundInfo }) {
           ply={ply} last={last} onGo={go} onFlip={flip}
           head={(
             <div className="flex flex-col gap-2 md:gap-3">
+              {label && <p className="type-small text-ink-2">{label}</p>}
               <Heading level={2} style="h2">{isMatch ? `Game ${round.gameNo}: ` : ''}{names.w}{'\u00a0'}– {names.b}</Heading>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <StatusTag feed={f} round={round} now={now} />
@@ -288,6 +301,7 @@ function GameView({ round }: { round: RoundInfo }) {
           )}
         />
       </Section>
+      {children}
 
       <Section
         id="live-charts" title="Complexity and evaluation" layout="wide"
