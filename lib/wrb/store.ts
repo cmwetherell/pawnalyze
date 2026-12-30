@@ -151,6 +151,12 @@ export async function writeGames(event: WrbEvent, games: WrbGame[]): Promise<voi
     .execute());
 }
 
+/** Lichess can take a game out of a round and put it back under another ID: the old one goes. */
+export async function dropOtherGames(event: WrbEvent, roundId: string, keep: WrbGame[]): Promise<void> {
+  if (keep.length === 0) return;
+  await db().deleteFrom('wrb_2026_games').where('event', '=', event).where('round_id', '=', roundId).where('game_id', 'not in', keep.map(g => g.gameId)).execute();
+}
+
 export async function writeOdds(event: WrbEvent, seq: number, odds: WrbOdds[], sims: number): Promise<void> {
   await db().deleteFrom('wrb_2026_odds').where('event', '=', event).where('seq', '=', seq).execute();
   await inChunks(odds, chunk => db().insertInto('wrb_2026_odds')

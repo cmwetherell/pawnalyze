@@ -56,6 +56,8 @@ export function parseGames(pgn: string, rounds: WrbRound[]): WrbGame[] {
     let { number } = round;
     if (number === WHOLE_STAGE) {
       const match = `${roundId}:${[h.WhiteFideId || h.White, h.BlackFideId || h.Black].sort().join(':')}`;
+      // Lichess files the first game of the final under the semifinals too: only the first two pairs play one.
+      if (round.stage === 'semi' && !played.has(match) && [...played.keys()].filter(k => k.startsWith(`${roundId}:`)).length >= 2) return [];
       number = (played.get(match) ?? 0) + 1;
       played.set(match, number);
     }

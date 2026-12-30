@@ -1,10 +1,23 @@
 /** The knockout as the faces show it: who plays whom, the score of one match, and what is at stake in words. */
 import { KNOCKOUT_GAMES } from './config';
+import type { LiveBoard } from './live';
 import { knockoutMatches, type KnockoutMatch, type Standing } from './standings';
 import type { WrbGame, WrbResult } from './types';
 
 export interface StageGame { gameId: string; number: number; whiteId: number | null; blackId: number | null; result: WrbResult | null; /** Seconds, White first; while it is played. */ clocks?: [number | null, number | null] }
 export interface KnockoutScore { /** As the two were asked for. */ score: [number, number]; games: StageGame[]; winner: number | null }
+
+export const stageGames = (boards: LiveBoard[]): StageGame[] => boards.map(b => ({
+  gameId: b.id, number: b.game, whiteId: b.white.fideId, blackId: b.black.fideId,
+  result: b.result === null ? null : b.result === '1-0' || b.result === '0-1' ? b.result : '1/2-1/2',
+  clocks: b.result === null ? [b.white.clock, b.black.clock] : undefined,
+}));
+
+/** The game being played in a round that holds whole matches. One listed for a match already won is never played. */
+export function gameOn(boards: LiveBoard[]): LiveBoard | undefined {
+  const games = stageGames(boards);
+  return boards.find(b => b.result === null && matchBetween(games, b.white.fideId ?? 0, b.black.fideId ?? 0).winner === null);
+}
 
 /** The match between two players, scored in the order given. */
 export function matchBetween(games: StageGame[], a: number, b: number): KnockoutScore {

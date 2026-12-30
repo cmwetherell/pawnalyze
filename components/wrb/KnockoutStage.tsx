@@ -11,7 +11,7 @@ import { usePoll } from '@/hooks/usePoll';
 import { cn } from '@/lib/utils';
 import { KNOCKOUT_GAMES, WRB_EVENTS, formatPoints } from '@/lib/wrb/config';
 import { PollStore, parseBoards, type LiveBoard } from '@/lib/wrb/live';
-import { matchBetween, matchLine, type KnockoutScore, type StageGame } from '@/lib/wrb/knockout';
+import { matchBetween, matchLine, stageGames, type KnockoutScore, type StageGame } from '@/lib/wrb/knockout';
 import type { WrbEvent } from '@/lib/wrb/types';
 
 const BOARDS_EVERY_MS = 15_000;
@@ -36,12 +36,6 @@ interface KnockoutStageProps {
   credit?: ReactNode;
 }
 
-const toGames = (boards: LiveBoard[]): StageGame[] => boards.map(b => ({
-  gameId: b.id, number: b.game, whiteId: b.white.fideId, blackId: b.black.fideId,
-  result: b.result === null ? null : b.result === '1-0' || b.result === '0-1' ? b.result : '1/2-1/2',
-  clocks: b.result === null ? [b.white.clock, b.black.clock] : undefined,
-}));
-
 /** The matches being played: faces, chances, and every game, with scores and clocks straight from Lichess. */
 export function KnockoutStage({ event, stage, duels, games, roundId, oddsNote, size, refresh = false, credit }: KnockoutStageProps) {
   const over = duels.every(d => matchBetween(games, d.sides[0].fideId, d.sides[1].fideId).winner !== null);
@@ -55,7 +49,7 @@ export function KnockoutStage({ event, stage, duels, games, roundId, oddsNote, s
     const id = setInterval(() => { if (!document.hidden) router.refresh(); }, PAGE_EVERY_MS);
     return () => clearInterval(id);
   }, [refresh, over, router]);
-  const live = data && data.length >= games.length ? toGames(data) : games;
+  const live = data && data.length >= games.length ? stageGames(data) : games;
 
   // A match still open stands first.
   const isWon = (d: StageDuel) => matchBetween(live, d.sides[0].fideId, d.sides[1].fideId).winner !== null;

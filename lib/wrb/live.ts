@@ -74,7 +74,8 @@ export function parseLiveRounds(tours: unknown[]): LiveRound[] {
 /** The round being played, else one due to start within minutes, else the last one played, else the next. */
 export function currentRound(rounds: LiveRound[], now: number): LiveRound | null {
   const due = (r: LiveRound) => !r.finished && r.startsAt !== null && r.startsAt - now < 2 * 60_000 && now - r.startsAt < 3 * 3_600_000;
-  return rounds.find(r => r.ongoing) ?? rounds.find(due) ?? rounds.filter(r => r.finished).at(-1) ?? rounds[0] ?? null;
+  // The latest: Lichess can call the semifinals live while the final is played.
+  return rounds.filter(r => r.ongoing).at(-1) ?? rounds.find(due) ?? rounds.filter(r => r.finished).at(-1) ?? rounds[0] ?? null;
 }
 
 export interface LiveSide { name: string; fideId: number | null; fed: string | null; rating: number | null; /** Seconds. */ clock: number | null }
