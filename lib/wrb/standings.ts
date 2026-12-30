@@ -26,12 +26,23 @@ export function gamePoints(games: WrbGame[], through: number): Map<number, numbe
   return out;
 }
 
-/** Points the arbiters gave without a game (byes, forfeits): what chess-results has beyond the games on the boards. */
-export function extraPoints(players: WrbPlayer[], games: WrbGame[]): Map<number, number> {
+/**
+ * Points chess-results has that no game on Lichess explains (byes and forfeits), up to and including round `through`.
+ * `games` must be all that is stored: while rounds are still missing the difference means nothing, and there are none.
+ */
+export function extraPoints(players: WrbPlayer[], games: WrbGame[], through: number): Map<number, number> {
   const after = players.find(p => p.official)?.official?.afterRound ?? 0;
-  const played = gamePoints(games, after);
+  const swiss = games.filter(g => g.stage === 'swiss' && g.result && g.number <= after);
+  if (new Set(swiss.map(g => g.number)).size < after) return new Map();
+  const played = gamePoints(swiss, after);
+  const seen = new Map<number, Set<number>>();
+  for (const g of swiss) for (const id of [g.whiteId, g.blackId]) if (id !== null) seen.set(id, (seen.get(id) ?? new Set()).add(g.number));
   return new Map(players.flatMap(p => {
-    const extra = p.official ? p.official.points - (played.get(p.fideId) ?? 0) : 0;
+    if (!p.official) return [];
+    // They were given in rounds without a game: no more than one for each of those so far.
+    let free = 0;
+    for (let r = 1; r <= Math.min(through, after); r++) if (!seen.get(p.fideId)?.has(r)) free++;
+    const extra = Math.min(free, p.official.points - (played.get(p.fideId) ?? 0));
     return extra > 0 ? [[p.fideId, extra] as const] : [];
   }));
 }
@@ -43,7 +54,7 @@ export function extraPoints(players: WrbPlayer[], games: WrbGame[]): Map<number,
 export function standings(players: WrbPlayer[], games: WrbGame[], through: number): Standing[] {
   const official = players.find(p => p.official)?.official?.afterRound ?? 0;
   const points = gamePoints(games, through);
-  const extra = extraPoints(players, games);
+  const extra = extraPoints(players, games, through);
   const form = new Map<number, (number | null)[]>(players.map(p => [p.fideId, Array<number | null>(through).fill(null)]));
   for (const g of games) {
     if (g.stage !== 'swiss' || g.number > through || !g.result) continue;

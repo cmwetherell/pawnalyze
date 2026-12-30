@@ -3,9 +3,10 @@
  * chess-results into the wrb_2026_* tables, then a blitz forecast for every state that has none yet.
  */
 import { BLITZ_EVENTS, RAPID_EVENTS, SYNC_ENDS_AT, WRB_EVENTS } from './config';
+import { modelFor } from './model';
 import { KO_SEQ, champion, finishedKnockoutGames, lastCompleteRound } from './progress';
 import { forecast } from './simulate';
-import { fetchPlayers, fetchRoundGames, fetchRounds, fetchTourGames } from './sources';
+import { fetchPlayers, fetchRoundGames, fetchRounds } from './sources';
 import { knockoutMatches } from './standings';
 import { ensureTables, readGames, readOddsSeqs, readPlayers, readRounds, writeGames, writeOdds, writePlayers, writeRounds } from './store';
 import type { WrbEvent, WrbGame } from './types';
@@ -13,7 +14,6 @@ import type { WrbEvent, WrbGame } from './types';
 export const N_SIMS = 10_000;
 /** Lichess limits how fast one address may ask. */
 const PAUSE_MS = 1_200;
-const ONE_BY_ONE = 4;
 /** No new work after this long, so a pass ends before the next one starts. */
 const BUDGET_MS = 120_000;
 
@@ -36,6 +36,8 @@ export async function syncAll(now = Date.now()): Promise<{ skipped?: string; eve
     } catch (err) {
       report.state = 'failed';
       report.notes.push(message(err));
+      // What is stored may still lack a forecast.
+      if (WRB_EVENTS[event].kind === 'blitz' && report.forecasts.length === 0) report.forecasts = await forecastMissing(event, stopAt).catch(() => []);
       console.warn(`[wrb] ${event}: ${message(err)}`);
       // Lichess asks for a full minute of quiet after this.
       if (/HTTP 429/.test(message(err))) break;
@@ -69,20 +71,17 @@ async function syncEvent(event: WrbEvent, report: EventReport, stopAt: number): 
     await pause();
     const rounds = await fetchRounds(tour);
     await writeRounds(event, rounds);
-    // Only rounds that have begun and lack a result: one by one while playing, the whole broadcast at once to catch up.
+    // Only rounds that have begun and lack a result. Lichess streams a round of many boards slowly, so catching up takes
+    // a few passes; every round is stored as it comes.
     const missing = rounds.filter(r => {
       if (r.status === 'scheduled' && (r.startsAt === null || Date.parse(r.startsAt) > Date.now())) return false;
       const own = stored.filter(g => g.roundId === r.roundId);
       return own.length === 0 || own.some(g => g.result === null);
     });
-    if (missing.length > ONE_BY_ONE) {
+    for (const round of missing) {
+      if (Date.now() > stopAt) { report.notes.push('more rounds in the next pass'); break; }
       await pause();
-      await store(await fetchTourGames(tour.id, rounds));
-    } else {
-      for (const round of missing) {
-        await pause();
-        await store(await fetchRoundGames(round));
-      }
+      await store(await fetchRoundGames(round));
     }
   }
 
@@ -110,7 +109,7 @@ async function forecastMissing(event: WrbEvent, stopAt: number): Promise<number[
     const through = Math.min(seq, total);
     // The state after the Swiss leaves the knockout games out.
     const seen = seq > KO_SEQ ? games : games.filter(g => g.stage === 'swiss' || g.result === null);
-    await writeOdds(event, seq, forecast({ players, games: seen, through, rounds: total, sims: N_SIMS }), N_SIMS);
+    await writeOdds(event, seq, forecast({ players, games: seen, through, rounds: total, sims: N_SIMS, model: modelFor(WRB_EVENTS[event].section) }), N_SIMS);
     made.push(seq);
   }
   return made;

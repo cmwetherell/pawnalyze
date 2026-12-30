@@ -1,4 +1,5 @@
 import { LineChart } from '@/components/charts/LineChart';
+import { PortraitRow } from '@/components/chess/PortraitRow';
 import { Page } from '@/components/layout/Page';
 import { Part } from '@/components/layout/Part';
 import { Section } from '@/components/layout/Section';
@@ -14,7 +15,8 @@ import { formatPct } from '@/lib/format';
 import { seriesTone } from '@/lib/theme/tones';
 import { KNOCKOUT_SIZE, WRB_EVENTS, familyName, formatPoints, printName, roundLabel } from '@/lib/wrb/config';
 import { roundKey, type LiveRound } from '@/lib/wrb/live';
-import { MODEL } from '@/lib/wrb/model';
+import { modelFor } from '@/lib/wrb/model';
+import { WRB_PHOTOS } from '@/lib/wrb/photos';
 import { KO_SEQ, champion, lastCompleteRound, seqLabel } from '@/lib/wrb/progress';
 import { getWrbData } from '@/lib/wrb/queries';
 import { knockoutMatches, standings, type KnockoutMatch, type Standing } from '@/lib/wrb/standings';
@@ -24,6 +26,7 @@ import { BlitzLive } from './BlitzLive';
 import { KnockoutMatchRow } from './KnockoutMatchRow';
 import { StandingsTable } from './StandingsTable';
 import { WrbHead } from './WrbHead';
+import { WrbPhotoCredits, WrbPhotoLine } from './WrbPhotoCredits';
 
 const TOP_ODDS = 12;
 const CHART_LINES = 6;
@@ -46,6 +49,7 @@ const toLive = (r: WrbRound): LiveRound => ({
 
 export async function BlitzPage({ event }: { event: WrbEvent }) {
   const cfg = WRB_EVENTS[event];
+  const model = modelFor(cfg.section);
   const { players, rounds, games, odds } = await getWrbData(event);
   const byId = new Map(players.map(p => [p.fideId, p]));
   const done = lastCompleteRound(rounds, games);
@@ -74,12 +78,17 @@ export async function BlitzPage({ event }: { event: WrbEvent }) {
       </>
     ) : undefined;
 
+  // The four likeliest to win; after the final the champion, the runner-up and the beaten semifinalists.
+  const ko = [...matches].sort((a, b) => (a.stage === 'final' ? 0 : 1) - (b.stage === 'final' ? 0 : 1)).flatMap(m => m.players);
+  const faces = winnerId !== null ? [...new Set([winnerId, ...ko])].slice(0, KNOCKOUT_SIZE) : now.slice(0, KNOCKOUT_SIZE).map(o => o.fideId);
+
   // The broadcasts to follow in the browser: top boards of the Swiss, and the knockout.
   const tours = [cfg.tours.find(t => t.stage === 'swiss'), cfg.tours.find(t => t.stage === 'knockout')].flatMap(t => (t ? [t.id] : []));
 
   return (
     <Page kind="dashboard">
       <WrbHead event={event} status={status} lead={lead} facts={[`${cfg.rounds}-round Swiss, then a four-player knockout`, ...(players.length ? [`${players.length} players`] : [])]} />
+      <Contenders ids={faces} odds={now} seq={lastSeq} table={table} byId={byId} winnerId={winnerId} />
       <BlitzLive tours={tours} initial={liveRounds(rounds, games)} over={winner !== undefined} />
       {now.length > 0 && !winner && <TitleOdds odds={now} seq={lastSeq as number} byId={byId} table={table} />}
       {lastSeq !== null && <OddsHistory odds={odds} byId={byId} winnerId={winnerId} />}
@@ -100,14 +109,45 @@ export async function BlitzPage({ event }: { event: WrbEvent }) {
         <Explainer
           columns={3}
           items={[
-            { title: 'Each game', body: `Win, draw and loss chances come from the Elo gap, with ${MODEL.whiteEdge} points for White and ${Math.round(MODEL.drawRate * 100)}% draws between equals, fewer as the gap grows.` },
+            { title: 'Each game', body: `Win, draw and loss chances come from the Elo gap, with ${model.whiteEdge} points for White and ${Math.round(model.drawRate * 100)}% draws between equals, fewer as the gap grows.` },
             { title: 'Each player', body: 'A player starts at the FIDE blitz rating. The games of this championship move that number up or down, and every simulation draws it again from what is still uncertain.' },
             { title: 'Each simulation', body: `${N_SIMS.toLocaleString('en-US')} times, the rounds left are paired by score without rematches and played out, ties are broken by Buchholz, and the first four play the knockout.` },
           ]}
           note={<>The pairings of the simulated rounds follow the Swiss system in outline, not the full FIDE rules. Odds for rounds played before this page opened on Dec 30 were computed afterwards, from only the results known at that point. Live boards, clocks and results: <TextLink href={`https://lichess.org/broadcast/-/${tours[0]}`}>Lichess broadcast</TextLink>.</>}
         />
       </Section>
+      <WrbPhotoCredits ids={faces} />
     </Page>
+  );
+}
+
+interface ContendersProps { ids: number[]; odds: OddsPoint[]; seq: number | null; table: Standing[]; byId: Map<number, WrbPlayer>; winnerId: number | null }
+
+/** The faces of the fight for the title. Colors follow the chart of the odds. */
+function Contenders({ ids, odds, seq, table, byId, winnerId }: ContendersProps) {
+  if (ids.length < 3 || seq === null) return null;
+  const chance = new Map(odds.map(o => [o.fideId, o.pTitle]));
+  const place = new Map(table.map(s => [s.fideId, s]));
+  return (
+    <Section
+      id="contenders" rule={false} title={winnerId !== null ? 'The final four' : ids.length === KNOCKOUT_SIZE ? 'The four favorites' : 'The favorites'}
+      finding={winnerId !== null ? undefined : `Chance to win the title. ${seqLabel(seq)}.`}
+    >
+      <PortraitRow
+        label={winnerId !== null ? 'The final four' : 'Title favorites'} credit={<WrbPhotoLine ids={ids} />}
+        places={ids.flatMap((id, i) => {
+          const p = byId.get(id);
+          const s = place.get(id);
+          return p ? [{
+            key: id, name: printName(p.name, p.fed), flag: p.fed, tone: seriesTone(i), portrait: WRB_PHOTOS[id], champion: id === winnerId,
+            stats: [
+              ...(winnerId === null ? [{ label: 'Title', value: formatPct(chance.get(id) ?? 0, 0) }] : []),
+              ...(s ? [{ label: winnerId === null ? 'Points' : 'Points in the Swiss', value: formatPoints(s.points) }] : []),
+            ],
+          }] : [];
+        })}
+      />
+    </Section>
   );
 }
 

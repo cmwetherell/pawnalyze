@@ -3,7 +3,7 @@
  * (score groups, top half against bottom half, nobody twice), then the four-player knockout.
  */
 import { KNOCKOUT_GAMES, KNOCKOUT_SIZE } from './config';
-import { MODEL, expected, outcome, strengths } from './model';
+import { MODEL, type ModelParams, expected, outcome, strengths } from './model';
 import { knockoutMatches, standings } from './standings';
 import type { WrbGame, WrbOdds, WrbPlayer } from './types';
 
@@ -34,14 +34,15 @@ export interface ForecastInput {
   /** Swiss rounds in all. */
   rounds: number;
   sims: number;
+  model?: ModelParams;
   seed?: number;
 }
 
-export function forecast({ players, games: allGames, through, rounds, sims, seed = 2026 }: ForecastInput): WrbOdds[] {
+export function forecast({ players, games: allGames, through, rounds, sims, model = MODEL, seed = 2026 }: ForecastInput): WrbOdds[] {
   const swissOver = through >= rounds;
   const games = allGames.filter(g => g.result && (g.stage === 'swiss' ? g.number <= through : swissOver));
-  const table = standings(players, games, through);
-  const strength = strengths(players, games);
+  const table = standings(players, allGames, through);
+  const strength = strengths(players, games, model);
   const field = table.slice(0, FIELD + (Math.min(FIELD, table.length) % 2));
   const n = field.length;
   const at = new Map(field.map((s, i) => [s.fideId, i]));
@@ -93,7 +94,7 @@ export function forecast({ players, games: allGames, through, rounds, sims, seed
     const first = m ? m.games[0].whiteId === ids[0] : true;
     for (let g = played; g < KNOCKOUT_GAMES; g++) {
       const aWhite = (g % 2 === 0) === first;
-      const o = outcome(aWhite ? elo[a] - elo[b] : elo[b] - elo[a]);
+      const o = outcome(aWhite ? elo[a] - elo[b] : elo[b] - elo[a], model);
       const r = random();
       const w = r < o.win ? 1 : r < o.win + o.draw ? 0.5 : 0;
       sa += aWhite ? w : 1 - w;
@@ -120,7 +121,7 @@ export function forecast({ players, games: allGames, through, rounds, sims, seed
       const pair = (a: number, b: number) => {
         const aWhite = colors[a] === colors[b] ? random() < 0.5 : colors[a] < colors[b];
         const [w, l] = aWhite ? [a, b] : [b, a];
-        const o = outcome(elo[w] - elo[l], MODEL);
+        const o = outcome(elo[w] - elo[l], model);
         const x = random();
         const pts = x < o.win ? 1 : x < o.win + o.draw ? 0.5 : 0;
         score[w] += pts;

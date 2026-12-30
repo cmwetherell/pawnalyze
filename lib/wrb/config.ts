@@ -75,15 +75,18 @@ export function roundLabel(stage: WrbStage, number: number): string {
 /** Registered as "Given, Family" or known by the first part. */
 const AS_WRITTEN = new Set(['Nihal, Sarin', 'Vaishali, Rameshbabu', 'Vantika, Agrawal']);
 
+/** Registered family name first, without the comma. */
+const inOrder = (name: string): string => (name === 'Erigaisi Arjun' ? 'Erigaisi, Arjun' : name);
+
 /** "Carlsen, Magnus" to "Magnus Carlsen"; Chinese and Vietnamese names keep the family name first, initials ("Pranav, V") stay last. */
 export function printName(name: string, fed?: string): string {
-  const [family, given] = name.split(',').map(s => s.trim());
+  const [family, given] = inOrder(name).split(',').map(s => s.trim());
   if (!given) return family;
   if (fed === 'CHN' || fed === 'VIE' || given.length <= 2 || AS_WRITTEN.has(name)) return `${family} ${given}`;
   return `${given} ${family}`;
 }
 
-export const familyName = (name: string): string => name.split(',')[0].trim();
+export const familyName = (name: string): string => inOrder(name).split(',')[0].trim();
 
 /** 9.5 to "9½", 0.5 to "½". */
 export function formatPoints(p: number): string {

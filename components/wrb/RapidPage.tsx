@@ -1,19 +1,21 @@
 import { LineChart } from '@/components/charts/LineChart';
+import { PortraitRow } from '@/components/chess/PortraitRow';
 import { MatchRow, type MatchSide } from '@/components/chess/MatchRow';
 import { Page } from '@/components/layout/Page';
 import { Section } from '@/components/layout/Section';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Flag } from '@/components/ui/Flag';
-import { Podium } from '@/components/ui/Podium';
 import { TextLink } from '@/components/ui/TextLink';
-import { seriesTone } from '@/lib/theme/tones';
+import { medalTone, seriesTone } from '@/lib/theme/tones';
 import { WRB_EVENTS, familyName, formatPoints, printName } from '@/lib/wrb/config';
+import { WRB_PHOTOS } from '@/lib/wrb/photos';
 import { lastCompleteRound } from '@/lib/wrb/progress';
 import { getWrbData } from '@/lib/wrb/queries';
 import { standings, whitePoints, type Standing } from '@/lib/wrb/standings';
 import type { WrbEvent, WrbGame, WrbPlayer } from '@/lib/wrb/types';
 import { StandingsTable } from './StandingsTable';
 import { WrbHead } from './WrbHead';
+import { WrbPhotoCredits, WrbPhotoLine } from './WrbPhotoCredits';
 
 const CHART_LINES = 6;
 const UPSETS = 8;
@@ -42,6 +44,7 @@ export async function RapidPage({ event }: { event: WrbEvent }) {
     );
   }
 
+  const medalists = [first, second, third];
   const margin = first.points - second.points;
   const wdl = (s: Standing) => [1, 0.5, 0].map(v => s.form.filter(f => f === v).length);
   const [w, d, l] = wdl(first);
@@ -56,15 +59,14 @@ export async function RapidPage({ event }: { event: WrbEvent }) {
       />
       <Section
         id="podium" rule={false} title={`${name(first.player)} is world champion`}
-        finding={complete ? `${w} wins, ${d} draws and ${l === 1 ? '1 loss' : `${l} losses`}, from ${ordinal(seeded)} place on the rating list.` : undefined}
+        finding={complete ? `${w} wins, ${d} draws and ${l === 0 ? 'no losses' : l === 1 ? '1 loss' : `${l} losses`}, from ${ordinal(seeded)} place on the rating list.` : undefined}
       >
-        <Podium
-          layout="row" label="Medalists"
-          places={[first, second, third].map((s, i) => ({
-            rank: (i + 1) as 1 | 2 | 3, name: name(s.player), flag: s.player.fed,
+        <PortraitRow
+          label="Medalists" credit={<WrbPhotoLine ids={medalists.map(m => m.fideId)} />}
+          places={medalists.map((s, i) => ({
+            key: s.fideId, medal: (i + 1) as 1 | 2 | 3, tone: medalTone((i + 1) as 1 | 2 | 3), name: name(s.player), flag: s.player.fed, portrait: WRB_PHOTOS[s.fideId],
             stats: [
               { label: 'Points', value: formatPoints(s.points) },
-              { label: 'Buchholz', value: s.buchholzCut1.toFixed(1) },
               ...(s.player.performance ? [{ label: 'Performance', value: s.player.performance }] : []),
             ],
             note: s.points === table[s.rank]?.points ? `Ahead of ${familyName(table[s.rank].player.name)} on tiebreak` : undefined,
@@ -80,6 +82,7 @@ export async function RapidPage({ event }: { event: WrbEvent }) {
       >
         <StandingsTable rows={table} label="Final standings" first={25} medals />
       </Section>
+      <WrbPhotoCredits ids={medalists.map(m => m.fideId)} />
     </Page>
   );
 }

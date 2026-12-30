@@ -8,12 +8,13 @@ import type { WrbGame, WrbPlayer } from './types';
 export const MODEL = {
   /** Elo points the white pieces are worth. */
   whiteEdge: 20,
-  /** Share of draws between equal players. */
+  /** Share of draws between equal players; the women's blitz has had fewer. */
   drawRate: 0.3,
   /** How far a player's strength this week may be from the rating (one standard deviation, Elo). */
-  ratingSd: 90,
+  ratingSd: 110,
 };
 export type ModelParams = typeof MODEL;
+export const modelFor = (section: 'open' | 'women'): ModelParams => (section === 'women' ? { ...MODEL, drawRate: 0.2 } : MODEL);
 
 const C = Math.LN10 / 400;
 export const expected = (diff: number): number => 1 / (1 + Math.exp(-C * diff));

@@ -2,6 +2,7 @@ export interface NavLink { href: string; label: string; external?: boolean }
 
 /** The site's one list of destinations: header, full-screen menu and footer. */
 export const MAIN_LINKS: NavLink[] = [
+  { href: '/world-blitz-championship-2026', label: 'World Blitz' },
   { href: '/world-chess-championship-2026', label: 'World Championship' },
   { href: '/simulations', label: 'Simulations' },
   { href: '/elocator', label: 'Elocator' },

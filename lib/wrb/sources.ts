@@ -8,8 +8,8 @@ import type { WrbEvent, WrbGame, WrbPlayer, WrbResult, WrbRound } from './types'
 const LICHESS = 'https://lichess.org';
 const TIMEOUT_MS = 15_000;
 
-/** Lichess sends a long PGN at its own slow pace: about a minute for the lower boards of the open section. */
-const PGN_TIMEOUT_MS = 100_000;
+/** Lichess sends a round of many boards at its own slow pace. */
+const PGN_TIMEOUT_MS = 60_000;
 
 async function get(url: string, accept: string, timeoutMs = TIMEOUT_MS): Promise<Response> {
   const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': 'pawnalyze.com sync', accept }, cache: 'no-store' });
@@ -37,9 +37,7 @@ const RESULTS = new Set<string>(['1-0', '0-1', '1/2-1/2'] satisfies WrbResult[])
 const PGN = 'pgn?clocks=false&comments=false';
 const pgnOf = async (path: string) => (await get(`${LICHESS}/api/broadcast/${path}.${PGN}`, 'application/x-chess-pgn', PGN_TIMEOUT_MS)).text();
 
-/** Every game of a broadcast in one request: pairings and results from the headers, the moves are not kept. */
-export const fetchTourGames = async (tourId: string, rounds: WrbRound[]): Promise<WrbGame[]> => parseGames(await pgnOf(tourId), rounds);
-/** The games of one round. */
+/** The games of one round: pairings and results from the headers, the moves are not kept. */
 export const fetchRoundGames = async (round: WrbRound): Promise<WrbGame[]> => parseGames(await pgnOf(`round/${round.roundId}`), [round]);
 
 export function parseGames(pgn: string, rounds: WrbRound[]): WrbGame[] {
@@ -78,7 +76,7 @@ export interface OfficialRow { rank: number; name: string; fed: string; rating: 
 /** The ranking table of chess-results. Throws when the page no longer looks as expected, so a bad read never overwrites a good one. */
 export function parseChessResults(html: string): { afterRound: number; rows: OfficialRow[] } {
   const afterRound = Number(/Rank after Round (\d+)|Final Ranking after (\d+) Rounds/i.exec(html)?.slice(1).find(Boolean));
-  const table = /<table class="CRs1"[\s\S]*?<\/table>/.exec(html)?.[0] ?? '';
+  const table = /<table class="CRs1"[\s\S]*?<\/table>/.exec(html)?.[0] ?? ''; // drift-ok: HTML being read, not written
   const [head, ...body] = [...table.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(m => [...m[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map(c => decode(c[1])));
   const at = (label: RegExp) => head?.findIndex(h => label.test(h)) ?? -1;
   const col = { rank: at(/^Rk\.?$/), name: at(/^Name$/), fed: at(/^FED$/), rating: at(/^Rtg/), points: at(/^Pts/), tb1: at(/^TB1$/), tb2: at(/^TB2$/) };

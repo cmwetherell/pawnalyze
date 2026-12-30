@@ -6,9 +6,11 @@ export function lastCompleteRound(rounds: WrbRound[], games: WrbGame[]): number 
   let done = 0;
   for (let r = 1; ; r++) {
     const parts = rounds.filter(x => x.stage === 'swiss' && x.number === r);
+    // A game nobody gave a result must not hold everything up once play has gone on.
+    const movedOn = rounds.some(x => (x.stage !== 'swiss' || x.number > r) && x.status !== 'scheduled');
     const complete = parts.length > 0 && parts.every(p => {
       const own = games.filter(g => g.roundId === p.roundId);
-      return p.status === 'finished' && own.length > 0 && own.every(g => g.result !== null);
+      return p.status === 'finished' && own.length > 0 && (own.every(g => g.result !== null) || movedOn);
     });
     if (!complete) return done;
     done = r;

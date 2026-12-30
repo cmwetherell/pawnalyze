@@ -34,8 +34,24 @@ export const WOMENS_CANDIDATES_2026: Tournament = {
   table: 'womens_candidates_2026',
 };
 
+export const WORLD_RAPID_2026: Tournament = {
+  name: 'World Rapid Championship 2026',
+  href: '/world-rapid-championship-2026',
+  description: 'Pranav V finished half a point ahead of Magnus Carlsen and Alexey Sarana in Istanbul.',
+  format: '13-round Swiss',
+  winner: { name: 'Pranav V', flag: 'IND' },
+};
+
+export const WOMENS_WORLD_RAPID_2026: Tournament = {
+  name: 'Women’s World Rapid Championship 2026',
+  href: '/womens-world-rapid-championship-2026',
+  description: 'Lei Tingjie finished half a point ahead of Kateryna Lagno in Istanbul.',
+  format: '11-round Swiss',
+  winner: { name: 'Lei Tingjie', flag: 'CHN' },
+};
+
 export const TOURNAMENT_YEARS: TournamentYear[] = [
-  { year: 2026, olympiads: ['open', 'women'], events: [CANDIDATES_2026, WOMENS_CANDIDATES_2026] },
+  { year: 2026, olympiads: ['open', 'women'], events: [WORLD_RAPID_2026, WOMENS_WORLD_RAPID_2026, CANDIDATES_2026, WOMENS_CANDIDATES_2026] },
   {
     year: 2024,
     olympiads: [],

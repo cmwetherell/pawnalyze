@@ -11,7 +11,7 @@ const isMissingRelation = (err: unknown) => (err as { code?: string } | null)?.c
 /** Everything stored about one event. The sync refreshes it by tag; before the first sync there are no tables and it is empty. */
 export async function getWrbData(event: WrbEvent): Promise<WrbData> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(wrbTag(event));
   try {
     const [players, rounds, games, odds] = await Promise.all([readPlayers(event), readRounds(event), readGames(event), readOdds(event)]);
