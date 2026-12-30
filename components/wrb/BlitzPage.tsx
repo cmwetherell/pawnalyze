@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { ComponentProps } from 'react';
 
 import { LineChart } from '@/components/charts/LineChart';
@@ -14,7 +15,7 @@ import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/Table';
 import { TextLink } from '@/components/ui/TextLink';
 import { formatPct } from '@/lib/format';
 import { seriesTone } from '@/lib/theme/tones';
-import { KNOCKOUT_SIZE, WRB_EVENTS, familyName, formatPoints, printName, roundLabel } from '@/lib/wrb/config';
+import { KNOCKOUT_SIZE, WRB_EVENTS, familyName, formatPoints, playerHref, printName, roundLabel } from '@/lib/wrb/config';
 import { roundKey, type LiveRound } from '@/lib/wrb/live';
 import { modelFor } from '@/lib/wrb/model';
 import { KO_SEQ, champion, lastCompleteRound, latestOdds, seqLabel } from '@/lib/wrb/progress';
@@ -86,18 +87,18 @@ export async function BlitzPage({ event }: { event: WrbEvent }) {
   return (
     <Page kind="dashboard">
       <WrbHead event={event} status={status} lead={lead} facts={[`${cfg.rounds}-round Swiss, then a four-player knockout`, ...(players.length ? [`${players.length} players`] : [])]} />
-      <Contenders ids={faces} odds={now} seq={lastSeq} table={table} byId={byId} winnerId={winnerId} />
-      <BlitzLive tours={tours} initial={liveRounds(rounds, games)} over={winner !== undefined} />
-      {now.length > 0 && !winner && <TitleOdds odds={now} seq={lastSeq as number} byId={byId} table={table} />}
+      <Contenders event={event} ids={faces} odds={now} seq={lastSeq} table={table} byId={byId} winnerId={winnerId} />
+      <BlitzLive event={event} tours={tours} initial={liveRounds(rounds, games)} over={winner !== undefined} />
+      {now.length > 0 && !winner && <TitleOdds event={event} odds={now} seq={lastSeq as number} byId={byId} table={table} />}
       {lastSeq !== null && <OddsHistory odds={odds} byId={byId} winnerId={winnerId} />}
-      {table.length > 0 && done > 0 && <Knockout matches={matches} table={table} byId={byId} swissOver={swissOver} done={done} odds={now} />}
+      {table.length > 0 && done > 0 && <Knockout event={event} matches={matches} table={table} byId={byId} swissOver={swissOver} done={done} odds={now} />}
       {table.length > 0 && done > 0 ? (
         <Section
           id="standings" title={swissOver ? 'Final table of the Swiss' : `Standings after round ${done}`} layout="wide"
           finding={swissOver ? `The first ${KNOCKOUT_SIZE} went on to the knockout; ties are broken by Buchholz Cut 1.` : `The first ${KNOCKOUT_SIZE} after round ${cfg.rounds} play the knockout; ties are broken by Buchholz Cut 1.`}
           note={<>Ranks and tiebreaks from <TextLink href={cfg.chessResults}>chess-results</TextLink>; results from Lichess until it publishes a round. Performance is Lichess&rsquo;s, and can be a round ahead.</>}
         >
-          <StandingsTable rows={table} label="Standings" first={20} qualify={KNOCKOUT_SIZE} />
+          <StandingsTable event={event} rows={table} label="Standings" first={20} qualify={KNOCKOUT_SIZE} />
         </Section>
       ) : (
         <Section id="standings" title="Standings" layout="plain"><EmptyState level={3} title="The results are being loaded" body="The first read of the tables takes a few minutes. The boards above are already live." /></Section>
@@ -142,7 +143,7 @@ function liveRounds(rounds: WrbRound[], games: { roundId: string; whiteId: numbe
   return uniqueRounds([...rounds].sort((a, b) => (size.get(a.roundId) ?? 1e9) - (size.get(b.roundId) ?? 1e9))).map(toLive);
 }
 
-function TitleOdds({ odds, seq, byId, table }: { odds: OddsPoint[]; seq: number; byId: Map<number, WrbPlayer>; table: Standing[] }) {
+function TitleOdds({ event, odds, seq, byId, table }: { event: WrbEvent; odds: OddsPoint[]; seq: number; byId: Map<number, WrbPlayer>; table: Standing[] }) {
   const rows = odds.filter(o => o.pTop4 > 0).slice(0, TOP_ODDS);
   const place = new Map(table.map(s => [s.fideId, s]));
   const [a, b] = rows.map(o => byId.get(o.fideId));
@@ -176,8 +177,8 @@ function TitleOdds({ odds, seq, byId, table }: { odds: OddsPoint[]; seq: number;
             const s = place.get(o.fideId);
             if (!p) return null;
             return (
-              <Tr key={o.fideId}>
-                <Td header lead={<Flag code={p.fed} decorative />} meta={s && !ko ? `${s.rank}.` : undefined}>{printName(p.name, p.fed)}</Td>
+              <Tr key={o.fideId} href={playerHref(event, o.fideId)}>
+                <Td header lead={<Flag code={p.fed} decorative />} meta={s && !ko ? `${s.rank}.` : undefined}><Link href={playerHref(event, o.fideId)} prefetch={false}>{printName(p.name, p.fed)}</Link></Td>
                 <Td align="right" priority={2}>{s ? formatPoints(s.points) : '–'}</Td>
                 {!knockout && <Td align="right">{formatPct(o.pTop4, 0)}</Td>}
                 <Td align="right" priority={2}>{formatPct(o.pFinal, 0)}</Td>
@@ -225,7 +226,7 @@ function OddsHistory({ odds, byId, winnerId }: { odds: OddsPoint[]; byId: Map<nu
   );
 }
 
-function Knockout({ matches, table, byId, swissOver, done, odds }: { matches: KnockoutMatch[]; table: Standing[]; byId: Map<number, WrbPlayer>; swissOver: boolean; done: number; odds: OddsPoint[] }) {
+function Knockout({ event, matches, table, byId, swissOver, done, odds }: { event: WrbEvent; matches: KnockoutMatch[]; table: Standing[]; byId: Map<number, WrbPlayer>; swissOver: boolean; done: number; odds: OddsPoint[] }) {
   const semis = matches.filter(m => m.stage === 'semi');
   const final = matches.find(m => m.stage === 'final');
   const pFinal = new Map(odds.map(o => [o.fideId, o.pFinal]));
@@ -253,14 +254,14 @@ function Knockout({ matches, table, byId, swissOver, done, odds }: { matches: Kn
     >
       <Part title="Semifinals" level={3}>
         {drawn
-          ? semis.map(m => { const p = pairs(m); return p[0] && p[1] && <KnockoutMatchRow key={m.players.join()} players={[p[0], p[1]]} score={m.score} winner={m.winner} chances={chances([p[0], p[1]], pFinal)} chanceOf="to reach the final" status={note(m)} />; })
-          : four.length === KNOCKOUT_SIZE && [[0, 3], [1, 2]].map(([i, j]) => <KnockoutMatchRow key={i} players={[four[i], four[j]]} score={null} winner={null} status={swissOver ? undefined : 'as it stands'} />)}
+          ? semis.map(m => { const p = pairs(m); return p[0] && p[1] && <KnockoutMatchRow event={event} key={m.players.join()} players={[p[0], p[1]]} score={m.score} winner={m.winner} chances={chances([p[0], p[1]], pFinal)} chanceOf="to reach the final" status={note(m)} />; })
+          : four.length === KNOCKOUT_SIZE && [[0, 3], [1, 2]].map(([i, j]) => <KnockoutMatchRow event={event} key={i} players={[four[i], four[j]]} score={null} winner={null} status={swissOver ? undefined : 'as it stands'} />)}
       </Part>
       <Part title="Final" level={3}>
         {(() => {
           const p = final && pairs(final);
           return final && p?.[0] && p[1]
-            ? <KnockoutMatchRow players={[p[0], p[1]]} score={final.score} winner={final.winner} chances={chances([p[0], p[1]], pTitle)} chanceOf="to win the title" status={note(final)} />
+            ? <KnockoutMatchRow event={event} players={[p[0], p[1]]} score={final.score} winner={final.winner} chances={chances([p[0], p[1]], pTitle)} chanceOf="to win the title" status={note(final)} />
             : <p className="type-body text-ink-2">The two winners play four games for the title.</p>;
         })()}
       </Part>

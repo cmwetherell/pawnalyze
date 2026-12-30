@@ -43,6 +43,8 @@ export const WRB_EVENTS: Record<WrbEvent, WrbEventConfig> = {
   },
 };
 
+export const playerHref = (event: WrbEvent, fideId: number) => `${WRB_EVENTS[event].href}/players/${fideId}`;
+
 export const RAPID_EVENTS: WrbEvent[] = ['rapid-open', 'rapid-women'];
 export const BLITZ_EVENTS: WrbEvent[] = ['blitz-open', 'blitz-women'];
 export const wrbTag = (event: WrbEvent) => `wrb-2026-${event}`;

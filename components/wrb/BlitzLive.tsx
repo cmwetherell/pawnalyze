@@ -15,8 +15,9 @@ import { ScrollRow } from '@/components/ui/ScrollRow';
 import { Segmented, type SegmentedItem } from '@/components/ui/Segmented';
 import { useNow } from '@/hooks/useNow';
 import { setUrlParam, useUrlParam } from '@/hooks/useUrlParam';
-import { roundLabel } from '@/lib/wrb/config';
+import { playerHref, roundLabel } from '@/lib/wrb/config';
 import { PollStore, currentRound, parseBoards, parseLiveRounds, roundKey, roundShort, type LiveBoard, type LiveRound, type LiveSide } from '@/lib/wrb/live';
+import type { WrbEvent } from '@/lib/wrb/types';
 
 const ROUNDS_EVERY_MS = 45_000;
 const BOARDS_EVERY_MS = 12_000;
@@ -31,6 +32,7 @@ function usePoll<T>(make: () => PollStore<T>) {
 }
 
 interface BlitzLiveProps {
+  event: WrbEvent;
   /** Lichess broadcasts to follow: top boards of the Swiss, then the knockout. */
   tours: string[];
   /** Rounds as the last sync knew them, so the picker is there from the start. */
@@ -40,7 +42,7 @@ interface BlitzLiveProps {
 }
 
 /** The rounds, the boards of one round, and one game of it, straight from Lichess. */
-export function BlitzLive({ tours, initial, over }: BlitzLiveProps) {
+export function BlitzLive({ event, tours, initial, over }: BlitzLiveProps) {
   const { data, failed } = usePoll(() => new PollStore(tours.map(id => `/api/broadcast/${id}`), parseLiveRounds, () => (over ? null : ROUNDS_EVERY_MS)));
   const now = useNow(1000);
   const wanted = useUrlParam('round');
@@ -71,7 +73,7 @@ export function BlitzLive({ tours, initial, over }: BlitzLiveProps) {
         )}
       </Container>
       {round
-        ? <RoundView key={round.id} round={round} />
+        ? <RoundView event={event} key={round.id} round={round} />
         : (
           <Section label="Game" layout="plain" rule={false}>
             <EmptyState busy title={failed ? 'Lichess cannot be reached right now' : 'Loading the broadcast'} body={failed ? 'Trying again.' : undefined} />
@@ -100,7 +102,7 @@ function RoundPicker({ rounds, current, clock, onPick }: RoundPickerProps) {
   );
 }
 
-function RoundView({ round }: { round: LiveRound }) {
+function RoundView({ event, round }: { event: WrbEvent; round: LiveRound }) {
   const { data: boards, failed } = usePoll<LiveBoard[]>(() => new PollStore(
     [`/api/broadcast/-/-/${round.id}`], parseBoards,
     list => (list.length > 0 && list.every(b => b.result !== null) ? (round.finished ? null : 60_000) : BOARDS_EVERY_MS),
@@ -121,7 +123,7 @@ function RoundView({ round }: { round: LiveRound }) {
     );
   }
   return (
-    <GameView key={board.id} round={shown} gameId={board.id} label={`${name}, board ${board.board}`}>
+    <GameView key={board.id} round={shown} gameId={board.id} label={`${name}, board ${board.board}`} playerHref={id => playerHref(event, id)}>
       <BoardList boards={boards ?? []} title={name} current={board.id} onPick={id => setUrlParam('board', id === boards?.[0]?.id ? null : id)} />
     </GameView>
   );

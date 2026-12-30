@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { PickToggle, type PickOption } from '@/components/ui/PickToggle';
@@ -14,6 +15,8 @@ export interface MatchSide {
   name: string;
   meta?: ReactNode;
   onSelect?: () => void;
+  /** The side leads to its own page. */
+  href?: string;
   /** The winner. */
   emphasis?: boolean;
   /** The loser: quieter. */
@@ -53,7 +56,7 @@ export function MatchRow<V extends string>({ home, away, result, pick = null, op
       <>
         {s.lead && <span className="flex shrink-0 items-center">{s.lead}</span>}
         <span className="min-w-0">
-          <span className={cn('line-clamp-3 break-words type-ui', s.emphasis ? 'font-semibold text-ink' : s.muted ? 'font-normal text-ink-3' : 'text-ink', s.onSelect && cn(goldLine, 'group-hover/side:underline'))}>{s.name}</span>
+          <span className={cn('line-clamp-3 break-words type-ui', s.emphasis ? 'font-semibold text-ink' : s.muted ? 'font-normal text-ink-3' : 'text-ink', (s.onSelect || s.href) && cn(goldLine, 'group-hover/side:underline'))}>{s.name}</span>
           {s.meta && <span className="block truncate type-label text-ink-3">{s.meta}</span>}
         </span>
       </>
@@ -62,6 +65,7 @@ export function MatchRow<V extends string>({ home, away, result, pick = null, op
     const stack = STACK[result === undefined ? 'v' : 'score'];
     const cls = cn('flex min-w-0', right ? 'justify-end text-right' : 'text-left');
     const order = <span className={cn('flex min-w-0 items-center gap-2', right ? cn('flex-row-reverse', stack.away) : stack.home)}>{inner}</span>;
+    if (s.href && !onSelect) return <Link href={s.href} prefetch={false} className={cn(cls, 'group/side min-h-tap rounded-sm')}>{order}</Link>;
     return s.onSelect && !onSelect
       ? <button type="button" onClick={s.onSelect} className={cn(cls, 'group/side min-h-tap rounded-sm')}>{order}</button>
       : <span className={cls}>{order}</span>;
