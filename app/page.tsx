@@ -5,6 +5,7 @@ import { RecentResults } from '@/components/home/RecentResults';
 import { Page } from '@/components/layout/Page';
 import { PageHead } from '@/components/layout/PageHead';
 import { WccFeature } from '@/components/wcc/WccFeature';
+import { BlitzFeature } from '@/components/wrb/BlitzFeature';
 
 export default function Home() {
   return (
@@ -15,8 +16,9 @@ export default function Home() {
           title="Forecasts for championship chess"
           lead="Exact match odds, tournament simulations you can steer, and a complexity score for any position."
         />
-        <WccFeature as="hero" />
+        <BlitzFeature />
       </div>
+      <WccFeature as="section" />
       <RecentResults />
       <CandidatesStory />
       <ElocatorStory />

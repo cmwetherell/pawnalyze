@@ -10,7 +10,7 @@ import { getOlympiadResult } from '@/lib/olympiad/result';
 import type { OlympiadEvent } from '@/lib/olympiad/types';
 import { raceHistory } from '@/lib/raceHistory';
 import { getBaseSimulationData } from '@/lib/simulations';
-import { CANDIDATES_2026, WOMENS_CANDIDATES_2026, type Tournament } from '@/lib/tournaments';
+import { CANDIDATES_2026, WOMENS_CANDIDATES_2026, WORLD_RAPID_2026, type Tournament } from '@/lib/tournaments';
 
 interface ResultRowProps { href: string; flag?: string; name: string; event: string; status?: string; description: string; format: string; chance: number | null }
 
@@ -55,6 +55,7 @@ export function RecentResults() {
   return (
     <Section title="Recent results" finding="The chance our model gave each winner before round 1." actions={<TextLink standalone href="/simulations">See every simulation</TextLink>}>
       <Rows label="Recent results">
+        <EventRow event={WORLD_RAPID_2026} />
         <OlympiadRow event="open" />
         <OlympiadRow event="women" />
         <EventRow event={CANDIDATES_2026} />
