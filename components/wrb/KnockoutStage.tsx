@@ -102,11 +102,13 @@ const clock = (s: number | null | undefined) => (s === null || s === undefined ?
 
 /** One cell a game, scored as the faces stand: left, right. */
 function GameStrip({ event, stage, match, left }: { event: WrbEvent; stage: 'semi' | 'final'; match: KnockoutScore; left: number }) {
+  const playing = match.winner === null ? match.games.find(x => x.result === null) : undefined;
   const count = Math.max(KNOCKOUT_GAMES, ...match.games.map(g => g.number));
   return (
     <ol aria-label="Games of the match" className={cn('mt-6 grid gap-x-2 md:gap-x-4', count > KNOCKOUT_GAMES ? 'grid-cols-5' : 'grid-cols-4')}>
       {Array.from({ length: count }, (_, i) => {
-        const g = match.games.find(x => x.number === i + 1 && (x.result !== null || match.winner === null));
+        // Lichess lists the next game before this one is over.
+        const g = match.games.find(x => x.number === i + 1 && (x.result !== null || x === playing));
         const isLeftWhite = g?.whiteId === left;
         const label = i + 1 > KNOCKOUT_GAMES ? 'Decider' : `Game ${i + 1}`;
         const white = g?.result === '1-0' ? '1' : g?.result === '0-1' ? '0' : '½';
