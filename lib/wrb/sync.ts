@@ -75,17 +75,22 @@ async function syncEvent(event: WrbEvent, report: EventReport, stopAt: number): 
   const cfg = WRB_EVENTS[event];
   if (await isOver(event)) { report.state = 'over'; return; }
 
-  const { players, unmatched, error } = await patient(() => fetchPlayers(event), stopAt);
-  if (error) report.notes.push(error);
-  if (unmatched.length) report.notes.push(`${unmatched.length} chess-results names without a Lichess player`);
-  await writePlayers(event, players);
+  const stored = await readGames(event);
+  // Once the Swiss is over and its final table is in, only the knockout is read: every request counts against Lichess's limit.
+  const [known, knownRounds] = await Promise.all([readPlayers(event), readRounds(event)]);
+  const swissDone = lastCompleteRound(knownRounds, stored) === cfg.rounds && known.some(p => p.official?.afterRound === cfg.rounds);
+  if (!swissDone) {
+    const { players, unmatched, error } = await patient(() => fetchPlayers(event), stopAt);
+    if (error) report.notes.push(error);
+    if (unmatched.length) report.notes.push(`${unmatched.length} chess-results names without a Lichess player`);
+    await writePlayers(event, players);
+  }
   report.changed = true;
 
-  const stored = await readGames(event);
   const store = async (games: WrbGame[]) => { await writeGames(event, games); report.games += games.length; };
   // Every broadcast of the event first: a round is complete only when all of its boards are in.
   const broadcasts: WrbRound[][] = [];
-  for (const tour of cfg.tours) {
+  for (const tour of cfg.tours.filter(t => !swissDone || t.stage === 'knockout')) {
     await pause();
     const rounds = (await patient(() => fetchRounds(tour), stopAt)).map(r => stageStatus(r, stored));
     await writeRounds(event, rounds);
