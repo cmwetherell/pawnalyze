@@ -51,7 +51,9 @@ export function BlitzLive({ event, tours, initial, over }: BlitzLiveProps) {
     return () => clearInterval(id);
   }, [over, router]);
 
-  const all = data?.length ? data : initial;
+  // Rounds of a stage that is over are no longer asked for.
+  const fresh = new Map((data ?? []).map(r => [roundKey(r), r]));
+  const all = [...initial.map(r => fresh.get(roundKey(r)) ?? r), ...(data ?? []).filter(r => !initial.some(i => roundKey(i) === roundKey(r)))];
   // Games of a match that may never be played stay out until they are.
   const rounds = all.filter(r => r.stage === 'swiss' || r.ongoing || r.finished || r.startsAt !== null);
   const auto = now === null || !data ? null : currentRound(rounds, now);

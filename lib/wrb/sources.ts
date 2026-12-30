@@ -2,6 +2,7 @@
  * Where the World Rapid and Blitz pages get their data: the official Lichess broadcasts (rounds, pairings, results) and
  * chess-results (official ranks and tiebreaks). Both are public and keyless; only the sync cron calls them.
  */
+import { lichessAuth } from '@/lib/live/token';
 import { WHOLE_STAGE, WRB_EVENTS, parseRoundName, type TourConfig } from './config';
 import type { WrbEvent, WrbGame, WrbPlayer, WrbResult, WrbRound } from './types';
 
@@ -12,7 +13,7 @@ const TIMEOUT_MS = 15_000;
 const PGN_TIMEOUT_MS = 60_000;
 
 async function get(url: string, accept: string, timeoutMs = TIMEOUT_MS): Promise<Response> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': 'pawnalyze.com sync', accept }, cache: 'no-store' });
+  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': 'pawnalyze.com sync', accept, ...(url.startsWith(`${LICHESS}/`) ? lichessAuth() : {}) }, cache: 'no-store' });
   if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
   return res;
 }

@@ -1,11 +1,8 @@
 /** What the live blitz page reads from Lichess in the visitor's browser: the rounds of a section, and the boards of one round. */
-import { LICHESS, relayed } from '@/lib/live/feed';
-import { Store, sleep, withTimeout } from '@/lib/live/store';
+import { readLichess } from '@/lib/live/lichess';
+import { Store, sleep } from '@/lib/live/store';
 import { KNOCKOUT_GAMES, WHOLE_STAGE, parseRoundName } from './config';
 import type { WrbStage } from './types';
-
-/** Lichess asks clients to wait a full minute after a 429. */
-const RATE_LIMIT_MS = 65_000;
 
 export interface PollSnapshot<T> { data: T | null; failed: boolean }
 
@@ -33,16 +30,7 @@ export class PollStore<T> extends Store<PollSnapshot<T>> {
       if (document.hidden && this.getSnapshot().data !== null) next = 2_000;
       else {
         try {
-          const json = await Promise.all(this.paths.map(async path => {
-            const get = (url: string) => fetch(url, { headers: { accept: 'application/json' }, signal: withTimeout(signal, 15_000), cache: 'no-store' });
-            // Through this site, so a visitor whose address Lichess limits still sees the games; straight from Lichess if that fails.
-            const own = await get(relayed(path)).catch(() => null);
-            if (own?.ok) return own.json() as Promise<unknown>;
-            const res = await get(`${LICHESS}${path}`);
-            if (res.status === 429) next = RATE_LIMIT_MS;
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            return res.json() as Promise<unknown>;
-          }));
+          const json = await Promise.all(this.paths.map(async path => JSON.parse(await readLichess(path)) as unknown));
           const data = this.parse(json);
           const prev = this.getSnapshot();
           if (prev.failed || JSON.stringify(prev.data) !== JSON.stringify(data)) this.set({ data, failed: false });

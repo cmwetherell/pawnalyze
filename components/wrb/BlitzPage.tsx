@@ -91,7 +91,7 @@ export async function BlitzPage({ event }: { event: WrbEvent }) {
   const faces = duels ? duels.ids : contenderIds(now, matches, winnerId);
 
   // The broadcasts to follow in the browser: top boards of the Swiss, and the knockout.
-  const tours = [cfg.tours.find(t => t.stage === 'swiss'), cfg.tours.find(t => t.stage === 'knockout')].flatMap(t => (t ? [t.id] : []));
+  const tours = [swissOver ? undefined : cfg.tours.find(t => t.stage === 'swiss'), cfg.tours.find(t => t.stage === 'knockout')].flatMap(t => (t ? [t.id] : []));
 
   return (
     <Page kind="dashboard">
