@@ -14,7 +14,7 @@ export async function wccOgImage({ live = false }: { live?: boolean } = {}) {
 /** Cached, with the data's tags, so a revalidation redraws it before the route is prerendered again (see ogPng). */
 async function wccOgPng(live: boolean) {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   return ogPng('World Chess Championship 2026', () => renderWccOg(live), live ? 'Gukesh vs Sindarov, live board and evaluation' : 'Gukesh vs Sindarov, exact match odds');
 }
 

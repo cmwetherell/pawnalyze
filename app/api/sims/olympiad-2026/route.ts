@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { RESULT_CACHE_HEADERS } from '@/lib/cacheHeaders';
 import { isOlympiadEvent } from '@/lib/olympiad/config';
 import { parseFilters } from '@/lib/olympiad/filters';
 import { getOlympiadRun, getOlympiadScenario, getOlympiadSummary } from '@/lib/olympiad/queries';
-
-const CACHE_HEADERS = { 'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=604800' };
 
 export async function GET(req: NextRequest) {
   try {
@@ -52,7 +51,7 @@ export async function GET(req: NextRequest) {
       Array.from(teamIds).sort((a, b) => a - b),
     );
 
-    return NextResponse.json(result, { headers: CACHE_HEADERS });
+    return NextResponse.json(result, { headers: RESULT_CACHE_HEADERS });
   } catch (e: unknown) {
     console.error(e);
     const message = e instanceof Error ? e.message : 'unknown';

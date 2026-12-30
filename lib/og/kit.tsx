@@ -105,6 +105,8 @@ export async function ogImage(title: string, card: () => Promise<ReactElement> |
   return (await renderOg(title, card, subtitle)).response;
 }
 
+interface OgPng { png: Uint8Array; fallback: boolean }
+
 /**
  * The card's PNG bytes, for a card that reads data. Call it only inside a `'use cache'` function, and serve the bytes
  * with ogResponse.
@@ -115,15 +117,15 @@ export async function ogImage(title: string, card: () => Promise<ReactElement> |
  * served forever. Cached bytes are ready in the second pass. A fallback card is kept only for minutes, so a transient
  * failure heals quickly.
  */
-export async function ogPng(title: string, card: () => Promise<ReactElement> | ReactElement, subtitle = DEFAULT_SUBTITLE): Promise<Uint8Array> {
+export async function ogPng(title: string, card: () => Promise<ReactElement> | ReactElement, subtitle = DEFAULT_SUBTITLE): Promise<OgPng> {
   const { response, fallback } = await renderOg(title, card, subtitle);
   if (fallback) cacheLife('minutes');
-  return new Uint8Array(await response.arrayBuffer());
+  return { png: new Uint8Array(await response.arrayBuffer()), fallback };
 }
 
-/** Serves bytes from ogPng. */
-export function ogResponse(png: Uint8Array): Response {
-  return new Response(png, { headers: { 'Content-Type': 'image/png' } });
+/** Serves a card from ogPng. `headers` are for a card drawn as intended: the CDN must not keep a fallback. */
+export function ogResponse({ png, fallback }: OgPng, headers?: Record<string, string>): Response {
+  return new Response(png, { headers: { 'Content-Type': 'image/png', ...(fallback ? {} : headers) } });
 }
 
 // ---- Words
@@ -200,10 +202,13 @@ export function OgTitle({ size = 64, sub, children }: { size?: number; sub?: Rea
   );
 }
 
-/** From the installed flag-icons package, so no network while prerendering. Codes with no flag show their letters. */
+/** Croatia and the Dominican Republic: their SVGs crash the renderer's wasm, and with it the whole card. */
+const UNDRAWABLE_FLAGS = new Set(['hr', 'do']);
+
+/** From the installed flag-icons package, so no network while prerendering. Codes with no flag we can draw show their letters. */
 export function OgFlag({ code, height }: { code: string | null | undefined; height: number }) {
   const iso = fedToIso(code ?? undefined);
-  const src = iso ? flagUri(iso) : null;
+  const src = iso && !UNDRAWABLE_FLAGS.has(iso) ? flagUri(iso) : null;
   const size = { width: Math.round((height * 4) / 3), height, borderRadius: 2, flexShrink: 0 };
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element

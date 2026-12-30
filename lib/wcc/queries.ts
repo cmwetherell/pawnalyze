@@ -83,7 +83,7 @@ function toRun(r: RunsTable): WccRun {
 
 export async function getWccPlayers(): Promise<WccPlayer[]> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(TAGS.ref);
   return orEmpty('players', [], async () => {
     const rows = await db().selectFrom('wcc_2026_players').selectAll().orderBy('player_id').execute();
@@ -104,7 +104,7 @@ export async function getWccPlayers(): Promise<WccPlayer[]> {
 
 export async function getWccGames(): Promise<WccGame[]> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(TAGS.ref);
   return orEmpty('games', [], async () => {
     const rows = await db()
@@ -127,7 +127,7 @@ export async function getWccGames(): Promise<WccGame[]> {
 
 export async function getWccRun(): Promise<WccRun | null> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(TAGS.sims);
   return orEmpty('run', null, async () => {
     // Local development only: point the site at a run that is not (yet) flagged current.
@@ -159,7 +159,7 @@ function toSummary(r: SummaryTable): WccSummary {
 
 export async function getWccSummary(runId: number, variant: 'wcc' | 'model' = 'wcc'): Promise<WccSummary | null> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(TAGS.sims);
   return orEmpty('summary', null, async () => {
     const row = await db()
@@ -175,7 +175,7 @@ export async function getWccSummary(runId: number, variant: 'wcc' | 'model' = 'w
 /** The headline (latest) pipeline run per match state, for the odds-over-time chart. */
 export async function getWccHistory(): Promise<HistoryPoint[]> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(TAGS.sims);
   return orEmpty('history', [], async () => {
     const { rows } = await sql<{ run_id: number; after_game: number; tb_games: number; created_at: Date; p_win1: number; p_tb: number }>`
@@ -199,7 +199,7 @@ export async function getWccHistory(): Promise<HistoryPoint[]> {
 /** The newest pipeline run after a given classical game (used to freeze the odds once decided). */
 export async function getWccRunAtGame(afterGame: number, tbGames = 0): Promise<WccRun | null> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(TAGS.sims);
   return orEmpty('run at game', null, async () => {
     const row = await db()
@@ -216,7 +216,7 @@ export async function getWccRunAtGame(afterGame: number, tbGames = 0): Promise<W
 
 export async function getWccMarket(): Promise<MarketRow[]> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(TAGS.ref);
   return orEmpty('market', [], async () => {
     const rows = await db().selectFrom('wcc_2026_market').selectAll().orderBy('as_of').execute();
@@ -233,7 +233,7 @@ export async function getWccMarket(): Promise<MarketRow[]> {
 
 export async function getWccGrid(modelVersion: string): Promise<ModelGrid | null> {
   'use cache';
-  cacheLife('days');
+  cacheLife('max');
   cacheTag(TAGS.model);
   return orEmpty('grid', null, async () => {
     const row = await db()
@@ -264,7 +264,7 @@ function toSim(r: SimsTable): SimRow {
 /** One stored simulation by position (0..n_sims-1) in sim_id order. */
 export async function getWccSim(runId: number, index: number): Promise<SimRow | null> {
   'use cache';
-  cacheLife('days');
+  cacheLife('max');
   cacheTag(TAGS.sims);
   return orEmpty('sim', null, async () => {
     const row = await db()
@@ -282,7 +282,7 @@ export async function getWccSim(runId: number, index: number): Promise<SimRow | 
 /** A small, deterministic spread of sims (every k-th row) for the replay's first deal. */
 export async function getWccSimSample(runId: number, size = 12): Promise<SimRow[]> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(TAGS.sims);
   return orEmpty('sim sample', [], async () => {
     const { rows } = await sql<SimsTable>`
@@ -297,7 +297,7 @@ export async function getWccSimSample(runId: number, size = 12): Promise<SimRow[
 /** Fun facts across all stored sims of a run. */
 export async function getWccSimStats(runId: number): Promise<SimStats | null> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(TAGS.sims);
   return orEmpty('sim stats', null, async () => {
     const { rows } = await sql<{

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { RESULT_CACHE_HEADERS } from "@/lib/cacheHeaders";
 import { getBaseSimulationData, getSimulatedRoundData, type EventTable, type SimulationFilter } from "@/lib/simulations";
 
 const VALID_TABLES = new Set(['candidates_2024', 'womens_candidates_2024', 'candidates_2026', 'womens_candidates_2026']);
@@ -33,9 +34,7 @@ export async function GET(req: NextRequest) {
         const simulated = await getSimulatedRoundData(eventTable as EventTable, filters, limitSims);
 
         return NextResponse.json([...history, ...simulated], {
-            headers: {
-                'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
-            },
+            headers: RESULT_CACHE_HEADERS,
         });
     } catch (e: any) {
         console.error(e);

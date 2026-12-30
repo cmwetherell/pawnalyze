@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { RESULT_CACHE_HEADERS } from "@/lib/cacheHeaders";
 import { createKysely } from "@vercel/postgres-kysely";
 import { sql } from "kysely";
 
@@ -13,23 +14,12 @@ interface Database {
   };
 }
 
-export async function POST(req: NextRequest) {
+/** `f`, repeated: "Din|Guk|2|d". */
+export async function GET(req: NextRequest) {
   try {
-    if (req.method !== "POST") {
-      return new NextResponse(
-        JSON.stringify({ message: "Method Not Allowed" }),
-        {
-          status: 405,
-          headers: { "Content-Type": "application/json" },
-        }
-      );
-    }
-
+    const filters = req.nextUrl.searchParams.getAll("f");
     const db = createKysely<Database>();
     const table = "wcc24";
-
-    const body = await req.json();
-    const { filters } = body;
 
     // Step 1: Find the maximum round
     const maxRoundResult = await db
@@ -94,9 +84,9 @@ export async function POST(req: NextRequest) {
     };
 
     // If filters are provided, add a "Sim" round with filtered data from the highest round
-    if (filters && filters.length > 0) {
+    if (filters.length > 0) {
       // Add dynamic columns for filters
-      const selectColumns = ["winner", "tie", "round", ...filters.map((filter: string) => filter.split('|').slice(0, 3).join('|'))];
+      const selectColumns = ["winner", "tie", "round", ...filters.map((filter: string) => filter.split('|').slice(0, 3).join('|'))] as any;
       
       // Fetch in random order, filter in JS, then take up to 10k
       const filteredResults = await db
@@ -104,7 +94,7 @@ export async function POST(req: NextRequest) {
         .select(selectColumns)
         .orderBy(sql`RANDOM()`)
         .execute()
-        .then(results => results.filter((row) =>
+        .then((results: any[]) => results.filter((row) =>
           filters.every((filter: string) => {
             const [gameId_a, gameId_b, roundStr, outcome] = filter.split("|");
             const gameId = `${gameId_a}|${gameId_b}`;
@@ -154,7 +144,7 @@ export async function POST(req: NextRequest) {
 
     return new NextResponse(JSON.stringify(response), {
       status: 200,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...RESULT_CACHE_HEADERS },
     });
   } catch (e: any) {
     console.error(e);

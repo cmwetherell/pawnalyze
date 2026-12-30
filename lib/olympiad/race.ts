@@ -1,6 +1,7 @@
 import { N_PRIZE_BOARDS, N_ROUNDS } from './config';
+import { medalPlaces } from './medals';
 import { eligibility, performanceRating, type RatedGame } from './tpr';
-import type { BoardRace, BoardRaceRowLite, BoardRaceSummary, FormEntry, Game, OlympiadEvent, Player, PlayerRaceRow, Team } from './types';
+import type { BoardRace, BoardRaceRowLite, BoardRaceSummary, FormEntry, Game, OlympiadEvent, Player, PlayerRaceRow, PlayerView, Team } from './types';
 
 interface Roster {
   player: Player;
@@ -121,5 +122,30 @@ export function summarizeRace(race: BoardRace): BoardRaceSummary {
     ranked: race.ranked,
     podium: race.boards.map(rows => rows.slice(0, 3).map(liteRow)),
     index: race.boards.flat().map(r => ({ fideId: r.fideId, name: r.name, title: r.title, fedCode: r.fedCode, teamId: r.teamId, board: r.board, tpr: r.tpr })),
+  };
+}
+
+/** One player's part of the race; null when they are not in it. */
+export function playerView(race: BoardRace, fideId: number): Omit<PlayerView, 'games'> | null {
+  const boardRows = race.boards.find(rows => rows.some(r => r.fideId === fideId));
+  if (!boardRows) return null;
+  const idx = boardRows.findIndex(r => r.fideId === fideId);
+  const player = boardRows[idx];
+  const medals = medalPlaces(boardRows);
+  const prev = boardRows[idx - 1];
+  const next = boardRows[idx + 1];
+  const all = new Set(race.boards.flat().map(r => r.fideId));
+  return {
+    player,
+    medal: medals.get(fideId) ?? null,
+    prev: prev ? { fideId: prev.fideId, name: prev.name } : null,
+    next: next && next.tpr !== null ? { fideId: next.fideId, name: next.name } : null,
+    ranked: race.ranked[player.board - 1],
+    lastRound: race.lastRound,
+    lastFinalRound: race.lastFinalRound,
+    roundsLeft: race.roundsLeft,
+    top: boardRows.slice(0, 5).map(r => ({ fideId: r.fideId, name: r.name, fedCode: r.fedCode, rank: r.rank, tpr: r.tpr, medal: medals.get(r.fideId) ?? null })),
+    belowTop: idx >= 5,
+    knownFideIds: player.form.flatMap(f => (f.oppFideId !== null && all.has(f.oppFideId) ? [f.oppFideId] : [])),
   };
 }

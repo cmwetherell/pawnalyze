@@ -18,25 +18,17 @@ import { StatStrip } from '@/components/ui/StatStrip';
 import { Tag } from '@/components/ui/Tag';
 import { TextLink } from '@/components/ui/TextLink';
 import { N_ROUNDS, OLYMPIAD_EVENTS, boardLabel, boardsHref, eventHref, playerHref } from '@/lib/olympiad/config';
-import { MEDAL_WORD, medalPlaces, type MedalPlace } from '@/lib/olympiad/medals';
+import { MEDAL_WORD, type MedalPlace } from '@/lib/olympiad/medals';
 import { ordinal } from '@/lib/olympiad/odds';
-import { getOlympiadBoardRace, getOlympiadPlayerGames } from '@/lib/olympiad/queries';
+import { getOlympiadPlayerView } from '@/lib/olympiad/queries';
 import { MIN_GAMES_FOR_PRIZE, displayName, formatScore } from '@/lib/olympiad/tpr';
-import type { BoardRace, OlympiadEvent, PlayerRaceRow } from '@/lib/olympiad/types';
+import type { OlympiadEvent, PlayerView } from '@/lib/olympiad/types';
 import { PlayerGames } from './PlayerGames';
 
-export function findPlayer(race: BoardRace, fideId: number): PlayerRaceRow | null {
-  for (const rows of race.boards) {
-    const hit = rows.find(r => r.fideId === fideId);
-    if (hit) return hit;
-  }
-  return null;
-}
-
-export function playerSummary(p: PlayerRaceRow, race: BoardRace): string {
+export function playerSummary({ player: p, ranked }: PlayerView): string {
   const label = boardLabel(p.board).toLowerCase();
   if (p.tpr === null) return `${displayName(p.name)} has not played yet on ${label}.`;
-  const rank = p.rank !== null ? `${ordinal(p.rank)} of ${race.ranked[p.board - 1]} on ${label}` : label;
+  const rank = p.rank !== null ? `${ordinal(p.rank)} of ${ranked} on ${label}` : label;
   return `TPR ${p.tpr} after ${p.games} ${p.games === 1 ? 'game' : 'games'} (${formatScore(p.score, p.games)}), ${rank}. ${p.eligible ? 'Eligible for a board medal' : `${eligibilityLabel(p.needed, p.canReach)} for the ${MIN_GAMES_FOR_PRIZE}-game minimum`}.`;
 }
 
@@ -44,22 +36,15 @@ const plural = (n: number, one: string, many: string) => `${n === 0 ? 'no' : n} 
 
 export default async function PlayerPage({ event, fideId }: { event: OlympiadEvent; fideId: number }) {
   const cfg = OLYMPIAD_EVENTS[event];
-  const race = await getOlympiadBoardRace(event);
-  const player = findPlayer(race, fideId);
-  if (!player) notFound();
-  const games = await getOlympiadPlayerGames(event, fideId);
-  const boardRows = race.boards[player.board - 1];
-  const idx = boardRows.findIndex(r => r.fideId === fideId);
-  const prev = idx > 0 ? boardRows[idx - 1] : null;
-  const next = idx >= 0 && idx < boardRows.length - 1 && boardRows[idx + 1].tpr !== null ? boardRows[idx + 1] : null;
+  const view = await getOlympiadPlayerView(event, fideId);
+  if (!view) notFound();
+  const { player, games, medal, prev, next } = view;
 
   const name = displayName(player.name);
   const board = boardLabel(player.board);
   const boardWord = board.toLowerCase();
   const boardHref = `${boardsHref(event)}?board=${player.board}`;
-  const finished = race.lastFinalRound >= N_ROUNDS;
-  const medals = medalPlaces(boardRows);
-  const medal = medals.get(fideId) ?? null;
+  const finished = view.lastFinalRound >= N_ROUNDS;
   const wins = player.form.filter(f => f.score === 1).length;
   const draws = player.form.filter(f => f.score === 0.5).length;
   const losses = player.form.filter(f => f.score === 0).length;
@@ -68,12 +53,12 @@ export default async function PlayerPage({ event, fideId }: { event: OlympiadEve
   const points = player.tprByRound.flatMap((tpr, i) => (tpr === null ? [] : [{ round: i + 1, tpr, rank: player.rankByRound[i] ?? null }]));
   const rounds = player.tprByRound.map((_, i) => i + 1);
   // The round from which this player has been first on the board without a break.
-  let firstSince = race.lastRound + 1;
+  let firstSince = view.lastRound + 1;
   while (firstSince > 1 && player.rankByRound[firstSince - 2] === 1) firstSince--;
   const peak = points.reduce<(typeof points)[number] | null>((a, p) => (a && a.tpr >= p.tpr ? a : p), null);
   const trend = player.tpr === null || !peak
     ? null
-    : firstSince < race.lastRound
+    : firstSince < view.lastRound
       ? `First on ${boardWord} from round ${firstSince} on.`
       : `Highest after round ${peak.round}: ${peak.tpr}.`;
 
@@ -120,7 +105,7 @@ export default async function PlayerPage({ event, fideId }: { event: OlympiadEve
             {
               key: 'rank', label: board, hint: 'Rank on this board among players with a game', size: 'lg',
               value: <span className="inline-flex items-center gap-3">{player.rank !== null ? ordinal(player.rank) : '–'}{medal && <Medal rank={medal} size={28} />}</span>,
-              sub: <>of {race.ranked[player.board - 1]} ranked{medal && medal !== player.rank && `, ${MEDAL_WORD[medal]} among players ${finished ? 'with' : 'who can reach'} ${MIN_GAMES_FOR_PRIZE} games`}</>,
+              sub: <>of {view.ranked} ranked{medal && medal !== player.rank && `, ${MEDAL_WORD[medal]} among players ${finished ? 'with' : 'who can reach'} ${MIN_GAMES_FOR_PRIZE} games`}</>,
             },
             {
               key: 'score', label: 'Score', size: 'lg', value: player.games ? formatScore(player.score, player.games) : '–',
@@ -130,8 +115,8 @@ export default async function PlayerPage({ event, fideId }: { event: OlympiadEve
               key: 'games', label: 'Games', hint: `${MIN_GAMES_FOR_PRIZE} games needed for a board medal`, size: 'lg', value: player.games,
               sub: (
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <EligibilityPips games={player.games} needed={player.needed} canReach={player.canReach} roundsLeft={race.roundsLeft} className="flex-nowrap" />
-                  <span>{player.eligible ? `Eligible, ${MIN_GAMES_FOR_PRIZE} needed` : eligibilityLabel(player.needed, player.canReach)}{!finished && `, ${race.roundsLeft} ${race.roundsLeft === 1 ? 'round' : 'rounds'} left`}</span>
+                  <EligibilityPips games={player.games} needed={player.needed} canReach={player.canReach} roundsLeft={view.roundsLeft} className="flex-nowrap" />
+                  <span>{player.eligible ? `Eligible, ${MIN_GAMES_FOR_PRIZE} needed` : eligibilityLabel(player.needed, player.canReach)}{!finished && `, ${view.roundsLeft} ${view.roundsLeft === 1 ? 'round' : 'rounds'} left`}</span>
                 </span>
               ),
             },
@@ -151,9 +136,9 @@ export default async function PlayerPage({ event, fideId }: { event: OlympiadEve
           id="games"
           title="Games"
           finding={player.games > 0 && `${tally.charAt(0).toUpperCase()}${tally.slice(1)}${player.avgOpp ? ` against an average of ${player.avgOpp}` : ''}.`}
-          actions={<FormPips form={player.form} lastRound={race.lastRound} size="md" />}
+          actions={<FormPips form={player.form} lastRound={view.lastRound} size="md" />}
         >
-          <PlayerGames event={event} player={player} games={games} lastRound={race.lastRound} knownFideIds={race.boards.flat().map(r => r.fideId)} />
+          <PlayerGames event={event} player={player} games={games} lastRound={view.lastRound} knownFideIds={view.knownFideIds} />
         </Part>
 
         <div className="flex flex-col gap-12">
@@ -177,13 +162,13 @@ export default async function PlayerPage({ event, fideId }: { event: OlympiadEve
 
           <Part rule="always" id="board" title={`${board} top 5`}>
             <Rows label={`${board} top 5`}>
-              {boardRows.slice(0, 5).map(r => (
+              {view.top.map(r => (
                 <Row
                   key={r.fideId} size="sm" href={playerHref(event, r.fideId)} selected={r.fideId === fideId}
-                  lead={<Standing rank={r.rank} medal={medals.get(r.fideId)} code={r.fedCode} />} title={displayName(r.name)} value={r.tpr}
+                  lead={<Standing rank={r.rank} medal={r.medal} code={r.fedCode} />} title={displayName(r.name)} value={r.tpr}
                 />
               ))}
-              {idx >= 5 && <Row size="sm" selected lead={<Standing rank={player.rank} medal={medals.get(fideId)} code={player.fedCode} />} title={name} value={player.tpr ?? '–'} />}
+              {view.belowTop && <Row size="sm" selected lead={<Standing rank={player.rank} medal={medal} code={player.fedCode} />} title={name} value={player.tpr ?? '–'} />}
             </Rows>
             <TextLink standalone href={boardHref} className="mt-2">Full {boardWord} race</TextLink>
           </Part>
@@ -201,7 +186,7 @@ function ratingDomain(values: number[]): { min: number; max: number; ticks: numb
   return { min, max, ticks: Array.from({ length: (max - min) / step + 1 }, (_, i) => min + i * step) };
 }
 
-function Standing({ rank, medal, code }: { rank: number | null; medal?: MedalPlace; code: string }) {
+function Standing({ rank, medal, code }: { rank: number | null; medal: MedalPlace | null; code: string }) {
   return (
     <span className="flex items-center gap-3">
       <span className="flex w-6 type-data text-ink-3">{medal ? <Medal rank={medal} /> : rank ?? '–'}</span>

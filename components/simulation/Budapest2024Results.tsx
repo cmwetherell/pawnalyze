@@ -41,7 +41,7 @@ export function Budapest2024Results({ notice }: { notice?: ReactNode }) {
   const [sort, setSort] = useState<{ by: Medal; dir: SortDir }>({ by: 'gold', dir: 'desc' });
   const [all, setAll] = useState(false);
 
-  const load = useCallback(() => fetch('/api/sims/olympiad', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
+  const load = useCallback(() => fetch('/api/sims/olympiad')
     .then(res => { if (!res.ok) throw new Error(`Server responded with an error: ${res.status}`); return res.json(); })
     .then(
       (data: MedalSims) => setSims(data),
@@ -75,7 +75,7 @@ export function Budapest2024Results({ notice }: { notice?: ReactNode }) {
     });
   }
   const leader = entries[0];
-  // Every load draws another sample, so the finding is in words that hold for all of them.
+  // The sample is drawn anew from time to time, so the finding is in words that hold for all of them.
   const clear = (a: OddsEntry, b: OddsEntry, i: number) => clearlyAbove(a.values[i], b.values[i], sims.nSims);
   const rivals = entries.filter(e => e !== leader && e.id !== 'Other');
   const level = leader ? rivals.filter(e => !clear(leader, e, 0) && !clear(e, leader, 0)) : [];
@@ -105,7 +105,7 @@ export function Budapest2024Results({ notice }: { notice?: ReactNode }) {
           noun="Country"
           caption="Chance to win gold after each round"
           ariaLabel={`Chance to win gold after each round. ${leader ? `${leader.name}: ${formatPct(leader.values[0])} before round 1, ${formatPct(leader.values[round])} after round ${round}.` : ''}`}
-          note={`Total simulations after round ${round}: ${sims.nSims.toLocaleString('en-US')}, a random sample drawn anew on each load.`}
+          note={`Total simulations after round ${round}: ${sims.nSims.toLocaleString('en-US')}, a random sample.`}
           readout={false}
         />
         {finding && <p className="mt-6 type-body text-ink-2 lg:hidden">{finding}</p>}
