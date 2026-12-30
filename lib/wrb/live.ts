@@ -58,7 +58,7 @@ export interface LiveRound { id: string; stage: WrbStage; number: number; starts
 
 /** "14", "sf", "final-1": in the address of the page. */
 export const roundKey = (r: Pick<LiveRound, 'stage' | 'number'>) => (r.stage === 'swiss' ? String(r.number) : `${r.stage === 'semi' ? 'sf' : 'final'}${r.number === WHOLE_STAGE ? '' : `-${r.number}`}`);
-export const roundShort = (r: Pick<LiveRound, 'stage' | 'number'>) => (r.stage === 'swiss' ? String(r.number) : r.number === WHOLE_STAGE ? (r.stage === 'semi' ? 'Semifinals' : 'Final') : `${r.stage === 'semi' ? 'SF' : 'Final'} ${r.number > KNOCKOUT_GAMES ? 'SD' : r.number}`);
+export const roundShort = (r: Pick<LiveRound, 'stage' | 'number'>) => (r.stage === 'swiss' ? String(r.number) : r.number === WHOLE_STAGE ? (r.stage === 'semi' ? 'SF' : 'Final') : `${r.stage === 'semi' ? 'SF' : 'Final'} ${r.number > KNOCKOUT_GAMES ? 'SD' : r.number}`);
 
 export function parseLiveRounds(tours: unknown[]): LiveRound[] {
   return tours.flatMap(t => (t as { rounds?: { id: string; name: string; startsAt?: number; ongoing?: boolean; finished?: boolean }[] }).rounds ?? []).flatMap(r => {
