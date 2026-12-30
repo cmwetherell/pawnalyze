@@ -1,7 +1,7 @@
 /** What the live blitz page reads from Lichess in the visitor's browser: the rounds of a section, and the boards of one round. */
 import { LICHESS } from '@/lib/live/feed';
 import { Store, sleep, withTimeout } from '@/lib/live/store';
-import { KNOCKOUT_GAMES, parseRoundName } from './config';
+import { KNOCKOUT_GAMES, WHOLE_STAGE, parseRoundName } from './config';
 import type { WrbStage } from './types';
 
 /** Lichess asks clients to wait a full minute after a 429. */
@@ -56,9 +56,9 @@ export class PollStore<T> extends Store<PollSnapshot<T>> {
 
 export interface LiveRound { id: string; stage: WrbStage; number: number; startsAt: number | null; ongoing: boolean; finished: boolean }
 
-/** "14", "sf-2", "final-1": in the address of the page. */
-export const roundKey = (r: Pick<LiveRound, 'stage' | 'number'>) => (r.stage === 'swiss' ? String(r.number) : `${r.stage === 'semi' ? 'sf' : 'final'}-${r.number}`);
-export const roundShort = (r: Pick<LiveRound, 'stage' | 'number'>) => (r.stage === 'swiss' ? String(r.number) : `${r.stage === 'semi' ? 'SF' : 'Final'} ${r.number > KNOCKOUT_GAMES ? 'SD' : r.number}`);
+/** "14", "sf", "final-1": in the address of the page. */
+export const roundKey = (r: Pick<LiveRound, 'stage' | 'number'>) => (r.stage === 'swiss' ? String(r.number) : `${r.stage === 'semi' ? 'sf' : 'final'}${r.number === WHOLE_STAGE ? '' : `-${r.number}`}`);
+export const roundShort = (r: Pick<LiveRound, 'stage' | 'number'>) => (r.stage === 'swiss' ? String(r.number) : r.number === WHOLE_STAGE ? (r.stage === 'semi' ? 'Semifinals' : 'Final') : `${r.stage === 'semi' ? 'SF' : 'Final'} ${r.number > KNOCKOUT_GAMES ? 'SD' : r.number}`);
 
 export function parseLiveRounds(tours: unknown[]): LiveRound[] {
   return tours.flatMap(t => (t as { rounds?: { id: string; name: string; startsAt?: number; ongoing?: boolean; finished?: boolean }[] }).rounds ?? []).flatMap(r => {
@@ -74,7 +74,7 @@ export function currentRound(rounds: LiveRound[], now: number): LiveRound | null
 }
 
 export interface LiveSide { name: string; fideId: number | null; fed: string | null; rating: number | null; /** Seconds. */ clock: number | null }
-export interface LiveBoard { id: string; board: number; white: LiveSide; black: LiveSide; /** "1-0", "½-½"; null while it is played. */ result: string | null }
+export interface LiveBoard { id: string; board: number; /** Which game between these two, for a round that holds a whole match. */ game: number; white: LiveSide; black: LiveSide; /** "1-0", "½-½"; null while it is played. */ result: string | null }
 
 interface SideJson { name?: string; fideId?: number; fed?: string; rating?: number; clock?: number }
 const side = (p: SideJson | undefined, fallback: string): LiveSide => ({
@@ -83,8 +83,14 @@ const side = (p: SideJson | undefined, fallback: string): LiveSide => ({
 
 export function parseBoards([round]: unknown[]): LiveBoard[] {
   const games = (round as { games?: { id: string; players?: SideJson[]; status?: string }[] }).games ?? [];
+  const met = new Map<string, number>();
+  const gameNo = (g: { players?: SideJson[] }) => {
+    const pair = [0, 1].map(i => String(g.players?.[i]?.fideId ?? g.players?.[i]?.name)).sort().join(':');
+    met.set(pair, (met.get(pair) ?? 0) + 1);
+    return met.get(pair) as number;
+  };
   return games.map((g, i) => ({
-    id: g.id, board: i + 1, white: side(g.players?.[0], 'White'), black: side(g.players?.[1], 'Black'),
+    id: g.id, board: i + 1, game: gameNo(g), white: side(g.players?.[0], 'White'), black: side(g.players?.[1], 'Black'),
     result: g.status && g.status !== '*' ? g.status : null,
   }));
 }

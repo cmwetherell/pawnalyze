@@ -15,7 +15,7 @@ import { ScrollRow } from '@/components/ui/ScrollRow';
 import { Segmented, type SegmentedItem } from '@/components/ui/Segmented';
 import { useNow } from '@/hooks/useNow';
 import { setUrlParam, useUrlParam } from '@/hooks/useUrlParam';
-import { playerHref, roundLabel } from '@/lib/wrb/config';
+import { WHOLE_STAGE, playerHref, roundLabel } from '@/lib/wrb/config';
 import { PollStore, currentRound, parseBoards, parseLiveRounds, roundKey, roundShort, type LiveBoard, type LiveRound, type LiveSide } from '@/lib/wrb/live';
 import type { WrbEvent } from '@/lib/wrb/types';
 
@@ -103,14 +103,17 @@ function RoundPicker({ rounds, current, clock, onPick }: RoundPickerProps) {
 }
 
 function RoundView({ event, round }: { event: WrbEvent; round: LiveRound }) {
+  // The games of a match join the round one after the other.
+  const whole = round.number === WHOLE_STAGE;
   const { data: boards, failed } = usePoll<LiveBoard[]>(() => new PollStore(
     [`/api/broadcast/-/-/${round.id}`], parseBoards,
-    list => (list.length > 0 && list.every(b => b.result !== null) ? (round.finished ? null : 60_000) : BOARDS_EVERY_MS),
+    list => (list.length > 0 && list.every(b => b.result !== null) ? (round.finished && !whole ? null : whole ? 20_000 : 60_000) : BOARDS_EVERY_MS),
   ));
   const wanted = useUrlParam('board');
   const name = roundLabel(round.stage, round.number);
-  // The board on show stays on show when its game ends; a new round starts on its first board.
-  const board = boards?.find(b => b.id === wanted) ?? boards?.[0] ?? null;
+  // The board on show stays on show when its game ends; a new round starts on its first board, a match on its latest game.
+  const first = (whole ? boards?.find(b => b.result === null) ?? boards?.at(-1) : boards?.[0]) ?? null;
+  const board = boards?.find(b => b.id === wanted) ?? first;
   const shown = useMemo(() => ({ id: round.id, gameNo: 0, startsAt: round.startsAt, finished: round.finished }), [round]);
 
   if (!board) {
@@ -123,15 +126,15 @@ function RoundView({ event, round }: { event: WrbEvent; round: LiveRound }) {
     );
   }
   return (
-    <GameView key={board.id} round={shown} gameId={board.id} label={`${name}, board ${board.board}`} playerHref={id => playerHref(event, id)}>
-      <BoardList boards={boards ?? []} title={name} current={board.id} onPick={id => setUrlParam('board', id === boards?.[0]?.id ? null : id)} />
+    <GameView key={board.id} round={shown} gameId={board.id} label={whole ? roundLabel(round.stage, board.game) : `${name}, board ${board.board}`} playerHref={id => playerHref(event, id)}>
+      <BoardList boards={whole ? [...(boards ?? [])].reverse() : boards ?? []} title={name} byGame={whole} current={board.id} onPick={id => setUrlParam('board', id === first?.id ? null : id)} />
     </GameView>
   );
 }
 
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-function BoardList({ boards, title, current, onPick }: { boards: LiveBoard[]; title: string; current: string; onPick: (id: string) => void }) {
+function BoardList({ boards, title, byGame, current, onPick }: { boards: LiveBoard[]; title: string; /** Numbered by game of the match, not by board. */ byGame: boolean; current: string; onPick: (id: string) => void }) {
   const [all, setAll] = useState(false);
   const playing = boards.filter(b => b.result === null).length;
   const side = (s: LiveSide) => <span className="inline-flex min-w-0 items-center gap-2">{s.fed && <Flag code={s.fed} size="xs" decorative />}{s.name.split(',')[0]}</span>;
@@ -139,13 +142,13 @@ function BoardList({ boards, title, current, onPick }: { boards: LiveBoard[]; ti
   if (boards.length < 2) return null;
   return (
     <Section
-      id="boards" title={`${title}: the boards`} layout="wide"
-      finding={playing > 0 ? `${playing} of ${boards.length} games still being played. Pick one to follow it on the board.` : `All ${boards.length} games are over. Pick one to replay it on the board.`}
+      id="boards" title={`${title}: the ${byGame ? 'games' : 'boards'}`} layout="wide"
+      finding={playing > 0 ? `${playing} of ${boards.length} games still being played. Pick one to follow it on the board.` : `${byGame ? `${boards.length} games played so far` : `All ${boards.length} games are over`}. Pick one to replay it on the board.`}
     >
       <Rows label={`Boards of ${title.toLowerCase()}`} className="lg:grid lg:grid-cols-2 lg:gap-x-12">
         {list.map(b => (
           <Row
-            key={b.id} size="sm" onClick={() => onPick(b.id)} selected={b.id === current} lead={<span className="type-data text-ink-3">{b.board}</span>}
+            key={b.id} size="sm" onClick={() => onPick(b.id)} selected={b.id === current} lead={<span className="type-data text-ink-3">{byGame ? b.game : b.board}</span>}
             title={<span className="flex flex-wrap items-center gap-x-2">{side(b.white)}<span aria-hidden className="text-ink-3">–</span>{side(b.black)}</span>}
             meta={b.white.rating && b.black.rating ? `${b.white.rating} against ${b.black.rating}` : undefined}
             value={b.result?.replace('-', '–') ?? (b.white.clock !== null && b.black.clock !== null ? <span className="font-normal text-ink-2">{fmtClock(b.white.clock)} | {fmtClock(b.black.clock)}</span> : 'Live')}

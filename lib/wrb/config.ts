@@ -60,10 +60,15 @@ export const KNOCKOUT_GAMES = 4;
  */
 export const SYNC_ENDS_AT = '2026-12-31T06:00:00Z';
 
-/** "Round 14", "Semifinals | Game 2", "Finals | Sudden Death" on Lichess. */
+/** Number of a round that holds every game of its stage: Lichess can keep a whole knockout stage in one round. */
+export const WHOLE_STAGE = 0;
+
+/** "Round 14", "Semifinals", "Semifinals | Game 2", "Finals | Sudden Death" on Lichess. */
 export function parseRoundName(name: string): { stage: WrbStage; number: number } | null {
   const swiss = /^Round (\d{1,2})$/i.exec(name.trim());
   if (swiss) return { stage: 'swiss', number: Number(swiss[1]) };
+  const whole = /^(Semi-?finals?|Finals?)$/i.exec(name.trim());
+  if (whole) return { stage: /^semi/i.test(whole[1]) ? 'semi' : 'final', number: WHOLE_STAGE };
   const ko = /^(Semi-?finals?|Finals?)\s*\|\s*(?:Game (\d)|(Sudden Death.*|Armageddon.*|Tie-?breaks?.*))$/i.exec(name.trim());
   if (!ko) return null;
   return { stage: /^semi/i.test(ko[1]) ? 'semi' : 'final', number: ko[2] ? Number(ko[2]) : KNOCKOUT_GAMES + 1 };
@@ -71,6 +76,7 @@ export function parseRoundName(name: string): { stage: WrbStage; number: number 
 
 export function roundLabel(stage: WrbStage, number: number): string {
   if (stage === 'swiss') return `Round ${number}`;
+  if (number === WHOLE_STAGE) return stage === 'semi' ? 'Semifinals' : 'Final';
   return `${stage === 'semi' ? 'Semifinal' : 'Final'}, ${number > KNOCKOUT_GAMES ? 'sudden death' : `game ${number}`}`;
 }
 

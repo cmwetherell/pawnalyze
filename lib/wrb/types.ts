@@ -19,7 +19,7 @@ export interface WrbPlayer {
 export interface WrbRound {
   roundId: string;
   stage: WrbStage;
-  /** Round of the Swiss, or game of the match; 5 is the sudden-death game. */
+  /** Round of the Swiss, or game of the match; 5 is the sudden-death game, 0 (rounds only) every game of the stage. */
   number: number;
   name: string;
   startsAt: string | null;

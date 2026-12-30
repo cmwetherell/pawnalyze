@@ -143,7 +143,7 @@ export async function writeGames(event: WrbEvent, games: WrbGame[]): Promise<voi
       white_id: g.whiteId, black_id: g.blackId, white_name: g.whiteName, black_name: g.blackName, result: g.result, updated_at: at,
     })))
     .onConflict(oc => oc.column('game_id').doUpdateSet(eb => ({
-      board: eb.ref('excluded.board'), white_id: eb.ref('excluded.white_id'), black_id: eb.ref('excluded.black_id'),
+      number: eb.ref('excluded.number'), board: eb.ref('excluded.board'), white_id: eb.ref('excluded.white_id'), black_id: eb.ref('excluded.black_id'),
       white_name: eb.ref('excluded.white_name'), black_name: eb.ref('excluded.black_name'), result: eb.ref('excluded.result'),
       // When the result last changed: older forecasts are made again.
       updated_at: sql<Date>`CASE WHEN wrb_2026_games.result IS DISTINCT FROM excluded.result THEN excluded.updated_at ELSE wrb_2026_games.updated_at END`,
