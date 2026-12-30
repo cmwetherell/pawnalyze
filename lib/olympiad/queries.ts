@@ -690,24 +690,40 @@ export async function getOlympiadBoardRace(event: OlympiadEvent): Promise<BoardR
   cacheLife('max');
   cacheTag(tags.games(event));
   cacheTag(tags.ref(event));
+  console.info(`[db] loading Olympiad board race: ${event}`);
   const [games, players, teams, run, status] = await Promise.all([
     getOlympiadGames(event), getOlympiadPlayers(event), getOlympiadTeams(event), getOlympiadRun(event), getOlympiadStatus(event),
   ]);
   return buildBoardRace(event, games, players, teamsInRun(teams, run), status.lastFinalRound);
 }
 
-/** One player's games with moves (a handful of rows, so the PGN column is fine here). */
-export async function getOlympiadPlayerGames(event: OlympiadEvent, fideId: number): Promise<PlayerGame[]> {
-  'use cache';
+const GAME_BATCHES = 16;
+
+/**
+ * Games with moves, for the players whose FIDE id falls in one batch. Shared by all instances: with a query per player,
+ * a crawler working through the player pages keeps the database awake for days.
+ */
+async function getOlympiadGameBatch(event: OlympiadEvent, batch: number) {
+  'use cache: remote';
   cacheLife('max');
   cacheTag(tags.games(event));
+  console.info(`[db] loading Olympiad games: ${event}, batch ${batch}`); // should be rare: it wakes the database
   const rows = await db()
     .selectFrom('olympiad_2026_games')
     .select(['round', 'board_no', 'white_fide_id', 'black_fide_id', 'white_player', 'black_player', 'white_elo', 'black_elo', 'result', 'pgn'])
     .where('event', '=', event)
-    .where(eb => eb.or([eb('white_fide_id', '=', fideId), eb('black_fide_id', '=', fideId)]))
+    .where(sql<boolean>`(white_fide_id % ${sql.lit(GAME_BATCHES)} = ${sql.lit(batch)} OR black_fide_id % ${sql.lit(GAME_BATCHES)} = ${sql.lit(batch)})`)
     .orderBy('round')
     .execute();
+  return rows.map(({ pgn, ...r }) => ({ ...r, moves: parseGamePgn(pgn).moves }));
+}
+
+/** One player's games with moves. */
+export async function getOlympiadPlayerGames(event: OlympiadEvent, fideId: number): Promise<PlayerGame[]> {
+  'use cache';
+  cacheLife('max');
+  cacheTag(tags.games(event));
+  const rows = (await getOlympiadGameBatch(event, fideId % GAME_BATCHES)).filter(r => r.white_fide_id === fideId || r.black_fide_id === fideId);
   return rows.map(r => {
     const color: 'w' | 'b' = r.white_fide_id === fideId ? 'w' : 'b';
     const own = color === 'w';
@@ -721,14 +737,14 @@ export async function getOlympiadPlayerGames(event: OlympiadEvent, fideId: numbe
       oppRating: own ? r.black_elo : r.white_elo,
       result: r.result as PlayerGame['result'],
       score: scoreFor(r.result, color),
-      moves: parseGamePgn(r.pgn).moves,
+      moves: r.moves,
     };
   });
 }
 
 /**
  * Everything one player's page shows. Next.js keeps what a page reads with that page, so pages read this and not the
- * race: with the whole race in each of about 1,900 pages, the build runs out of memory.
+ * whole race.
  */
 export async function getOlympiadPlayerView(event: OlympiadEvent, fideId: number): Promise<PlayerView | null> {
   'use cache';

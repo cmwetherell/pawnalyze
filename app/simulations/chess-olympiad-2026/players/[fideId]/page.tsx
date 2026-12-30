@@ -9,10 +9,10 @@ import { displayName } from '@/lib/olympiad/tpr';
 const event = 'open' as const;
 type Params = Promise<{ fideId: string }>;
 
-/** Prerender every player: rendered on demand, a crawler working through the pages keeps the database awake for days. */
+/** Prerender the top three on every board; everyone else renders on demand, from shared caches (all 1,900 pages do not fit in a build). */
 export async function generateStaticParams() {
   const race = await getOlympiadBoardRace(event);
-  return race.boards.flatMap(rows => rows.map(r => ({ fideId: String(r.fideId) })));
+  return race.boards.flatMap(rows => rows.slice(0, 3).map(r => ({ fideId: String(r.fideId) })));
 }
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
