@@ -17,6 +17,7 @@ import { useNow } from '@/hooks/useNow';
 import { usePoll } from '@/hooks/usePoll';
 import { setUrlParam, useUrlParam } from '@/hooks/useUrlParam';
 import { WHOLE_STAGE, playerHref, roundLabel } from '@/lib/wrb/config';
+import { gameOn } from '@/lib/wrb/knockout';
 import { PollStore, currentRound, parseBoards, parseLiveRounds, roundKey, roundShort, type LiveBoard, type LiveRound, type LiveSide } from '@/lib/wrb/live';
 import type { WrbEvent } from '@/lib/wrb/types';
 
@@ -107,7 +108,7 @@ function RoundView({ event, round }: { event: WrbEvent; round: LiveRound }) {
   const wanted = useUrlParam('board');
   const name = roundLabel(round.stage, round.number);
   // The board on show stays on show when its game ends; a new round starts on its first board, a match on its latest game.
-  const first = (whole ? boards?.find(b => b.result === null) ?? boards?.at(-1) : boards?.[0]) ?? null;
+  const first = (whole ? gameOn(boards ?? []) ?? boards?.findLast(b => b.result !== null) ?? boards?.at(-1) : boards?.[0]) ?? null;
   const board = boards?.find(b => b.id === wanted) ?? first;
   const shown = useMemo(() => ({ id: round.id, gameNo: 0, startsAt: round.startsAt, finished: round.finished }), [round]);
 

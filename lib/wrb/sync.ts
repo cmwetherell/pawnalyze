@@ -8,7 +8,7 @@ import { KO_SEQ, champion, finishedKnockoutGames, lastCompleteRound } from './pr
 import { forecast } from './simulate';
 import { fetchPlayers, fetchRoundGames, fetchRounds } from './sources';
 import { knockoutMatches, stageDecided } from './standings';
-import { ensureTables, readGames, readOddsSeqs, readPlayers, readRounds, writeGames, writeOdds, writePlayers, writeRounds } from './store';
+import { dropOtherGames, ensureTables, readGames, readOddsSeqs, readPlayers, readRounds, writeGames, writeOdds, writePlayers, writeRounds } from './store';
 import type { WrbEvent, WrbGame, WrbRound } from './types';
 
 export const N_SIMS = 2_500;
@@ -106,7 +106,10 @@ async function syncEvent(event: WrbEvent, report: EventReport, stopAt: number): 
       await pause();
       const games = await patient(() => fetchRoundGames(round), stopAt);
       await store(games);
-      if (round.number === WHOLE_STAGE) await writeRounds(event, [stageStatus(round, games)]);
+      if (round.number === WHOLE_STAGE) {
+        await dropOtherGames(event, round.roundId, games);
+        await writeRounds(event, [stageStatus(round, games)]);
+      }
     }
   }
 
