@@ -9,6 +9,10 @@ import { N_ROUNDS, OLYMPIAD_EVENTS, eventHref } from '@/lib/olympiad/config';
 import { getOlympiadResult } from '@/lib/olympiad/result';
 import type { OlympiadEvent } from '@/lib/olympiad/types';
 import { TOURNAMENT_YEARS, type Tournament } from '@/lib/tournaments';
+import { BLITZ_EVENTS, WRB_EVENTS, printName } from '@/lib/wrb/config';
+import { champion, lastCompleteRound, latestOdds } from '@/lib/wrb/progress';
+import { getWrbData } from '@/lib/wrb/queries';
+import type { WrbEvent } from '@/lib/wrb/types';
 
 const Meta = ({ description, facts }: { description: string; facts: string }) => <>{facts}<br /><span className="text-ink-3">{description}</span></>;
 
@@ -48,14 +52,36 @@ const EventRow = ({ event: e }: { event: Tournament }) => (
   />
 );
 
+/** The blitz championships read their state from their own tables: the title favorite, then the champion. */
+async function BlitzRow({ event }: { event: WrbEvent }) {
+  const cfg = WRB_EVENTS[event];
+  const { players, rounds, games, odds } = await getWrbData(event);
+  const winnerId = champion(games);
+  const first = players.find(p => p.fideId === (winnerId ?? latestOdds(odds).odds[0]?.fideId));
+  const name = first && printName(first.name, first.fed);
+  const done = lastCompleteRound(rounds, games);
+  const live = rounds.some(r => r.status === 'live');
+  const stage = winnerId !== null || done === 0 ? '' : done === cfg.rounds ? ', knockout under way' : `, after round ${done} of ${cfg.rounds}`;
+  return (
+    <Row
+      href={cfg.href}
+      lead={first && <Flag code={first.fed} size="xl" decorative />}
+      title={cfg.title}
+      meta={<Meta description={winnerId === null ? `${name ? `${name} is the title favorite. ` : ''}Live boards and title odds after every round.` : `${name} won the knockout in Istanbul.`} facts={`${cfg.rounds}-round Swiss and a knockout${stage}`} />}
+      aside={winnerId !== null && name ? <Winner name={name} /> : <Tag tone={live ? 'live' : 'neutral'}>{live ? 'Live' : 'In progress'}</Tag>}
+    />
+  );
+}
+
 export function PastTournaments() {
   return (
-    <Section title="Past tournaments">
+    <Section title="Tournaments">
       <div className="flex flex-col gap-12">
         {TOURNAMENT_YEARS.map(y => (
           <div key={y.year}>
             <Heading level={3} style="h3" className="mb-4">{y.year}</Heading>
             <Rows label={`Tournaments of ${y.year}`}>
+              {y.year === 2026 && BLITZ_EVENTS.map(e => <BlitzRow key={e} event={e} />)}
               {y.olympiads.map(o => <OlympiadRow key={o} event={o} />)}
               {y.events.map(e => <EventRow key={e.href} event={e} />)}
             </Rows>

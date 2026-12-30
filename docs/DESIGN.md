@@ -642,7 +642,7 @@ All URLs, query parameters, hashes, metadata, JSON-LD, revalidation, polling, ke
 
 ### 11.2 Simulations index `/simulations` (landing)
 
-`PageHead` h1 "Simulations", lead unchanged. Section "World Chess Championship 2026": `FaceOff variant="feature"` with the same two actions. Section "Past tournaments" (`rail`): `Rows` grouped by year with `h3` "2026" and "2024"; each row: flags or flag of the winner, name, description, format as meta, winner with `Medal rank=1`; the Olympiad rows keep their medalist `FlagStack` and "+N". All eight links kept. No cards.
+`PageHead` h1 "Simulations", lead unchanged. Section "World Chess Championship 2026": `FaceOff variant="feature"` with the same two actions. Section "Tournaments" (`rail`; an event still being played has a live `Tag`): `Rows` grouped by year with `h3` "2026" and "2024"; each row: flags or flag of the winner, name, description, format as meta, winner with `Medal rank=1`; the Olympiad rows keep their medalist `FlagStack` and "+N". All eight links kept. No cards.
 
 ### 11.3 Elocator `/elocator` (landing, tool)
 
