@@ -5,12 +5,11 @@
  * 2. Hold open the PGN stream, which pushes the whole game again after every move.
  * 3. If the stream ends, stalls or is refused, reconnect with backoff, polling the PGN in between.
  */
+import { LICHESS, quietFor, readLichess, refused } from './lichess';
 import { PgnSplitter, parseLiveGame, splitPgn, type LiveGame } from './pgn';
 import { Store, sleep, withTimeout } from './store';
 
-export const LICHESS = 'https://lichess.org';
-/** The same answers through this site, which asks Lichess once for everybody (app/api/live/lichess). */
-export const relayed = (path: string) => `/api/live/lichess?path=${encodeURIComponent(path)}`;
+export { LICHESS };
 /** Between two reads through the site while there is no stream. */
 const RELAY_EVERY_MS = 6_000;
 /** Lichess sends a keep-alive every 60 s when nothing happens. */
@@ -37,7 +36,7 @@ export interface FeedOptions {
   /** Round is over: load it once, no stream. */
   finished?: boolean;
   base?: string;
-  /** Read through this site first, and go on doing so while Lichess refuses the stream. */
+  /** While Lichess refuses, go on through this site: only for the broadcasts app/api/live/lichess knows. */
   relay?: boolean;
   stallMs?: number;
   backoffMs?: number[];
@@ -94,17 +93,19 @@ export class BroadcastFeed extends Store<FeedSnapshot> {
     while (!signal.aborted) {
       let wait = 0;
       try {
+        if (this.opt.relay && quietFor() > 0) throw new Error('quiet');
         await this.stream(signal, () => { failures = 0; });
         wait = this.backoff(failures++);
       } catch (e) {
         if (signal.aborted) return;
+        if (this.opt.relay && quietFor() === 0) refused();
         wait = e instanceof HttpError && e.status === 429 ? this.opt.rateLimitMs ?? RATE_LIMIT_MS : this.backoff(failures++);
       }
       if (signal.aborted) return;
       this.patch({ status: 'reconnecting' });
       if (this.opt.relay) {
         // The game goes on through the site until it is time to ask for the stream again.
-        for (const until = Date.now() + wait; !signal.aborted;) {
+        for (const until = Date.now() + Math.max(wait, quietFor()); !signal.aborted;) {
           if (await this.poll(signal)) this.patch({ status: 'streaming' });
           if (Date.now() >= until) break;
           await this.pause(Math.min(RELAY_EVERY_MS, until - Date.now()), signal);
@@ -137,11 +138,14 @@ export class BroadcastFeed extends Store<FeedSnapshot> {
   private async poll(signal: AbortSignal): Promise<boolean> {
     try {
       const path = `/api/broadcast/round/${this.opt.roundId}.pgn`;
-      const get = (url: string) => fetch(url, { signal: withTimeout(signal, 15_000), cache: 'no-store' });
-      let res = this.opt.relay ? await get(relayed(path)).catch(() => null) : null;
-      if (!res?.ok) res = await get(`${this.base}${path}`);
-      if (!res.ok) throw new HttpError(res.status);
-      splitPgn(await res.text()).forEach(p => this.apply(p, true));
+      const text = async () => {
+        const res = await fetch(`${this.base}${path}`, { signal: withTimeout(signal, 15_000), cache: 'no-store' });
+        if (!res.ok) throw new HttpError(res.status);
+        return res.text();
+      };
+      const pgn = await (this.opt.relay ? readLichess(path) : text());
+      if (signal.aborted) return false;
+      splitPgn(pgn).forEach(p => this.apply(p, true));
       if (this.getSnapshot().unreachable) this.patch({ unreachable: false });
       return true;
     } catch {
@@ -202,11 +206,12 @@ export class BroadcastFeed extends Store<FeedSnapshot> {
   private async loadThinkTime(signal: AbortSignal) {
     try {
       const path = `/api/broadcast/-/-/${this.opt.roundId}`;
-      const res = await fetch(this.opt.relay ? relayed(path) : `${this.base}${path}`, {
-        signal: withTimeout(signal, 15_000), cache: 'no-store',
-      });
-      if (!res.ok) return;
-      const { games = [] } = await res.json() as { games?: { id: string; thinkTime?: number; status?: string }[] };
+      const load = async () => {
+        const res = await fetch(`${this.base}${path}`, { signal: withTimeout(signal, 15_000), cache: 'no-store' });
+        if (!res.ok) throw new HttpError(res.status);
+        return res.text();
+      };
+      const { games = [] } = JSON.parse(await (this.opt.relay ? readLichess(path) : load())) as { games?: { id: string; thinkTime?: number; status?: string }[] };
       const url = this.getSnapshot().game?.headers.GameURL ?? '';
       const g = games.find(x => url.endsWith(`/${x.id}`));
       if (g?.status === '*' && typeof g.thinkTime === 'number' && this.getSnapshot().lastMoveAt === null) {
