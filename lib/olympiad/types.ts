@@ -305,6 +305,26 @@ export interface BoardRace {
   ranked: number[];
 }
 
+/** What one player's page shows: the race itself holds a thousand players, too much to keep with every page. */
+export interface PlayerView {
+  player: PlayerRaceRow;
+  medal: 1 | 2 | 3 | null;
+  prev: { fideId: number; name: string } | null;
+  next: { fideId: number; name: string } | null;
+  /** Players ranked on this board */
+  ranked: number;
+  lastRound: number;
+  lastFinalRound: number;
+  roundsLeft: number;
+  /** The first five of the board */
+  top: { fideId: number; name: string; fedCode: string; rank: number | null; tpr: number | null; medal: 1 | 2 | 3 | null }[];
+  /** The player stands below `top` */
+  belowTop: boolean;
+  /** Opponents with a page of their own */
+  knownFideIds: number[];
+  games: PlayerGame[];
+}
+
 export interface PlayerGame {
   round: number;
   boardNo: number;

@@ -4,7 +4,7 @@ import { sql } from 'kysely';
 
 import { N_ROUNDS } from './config';
 import { OUTCOME_OP } from './filters';
-import { buildBoardRace, liteRow } from './race';
+import { buildBoardRace, liteRow, playerView } from './race';
 import { teamsInRun } from './standings';
 import { parseGamePgn } from './tpr';
 import type {
@@ -20,6 +20,7 @@ import type {
   Pick,
   Player,
   PlayerGame,
+  PlayerView,
   RoundOdds,
   Run,
   ScenarioResult,
@@ -723,6 +724,19 @@ export async function getOlympiadPlayerGames(event: OlympiadEvent, fideId: numbe
       moves: parseGamePgn(r.pgn).moves,
     };
   });
+}
+
+/**
+ * Everything one player's page shows. Next.js keeps what a page reads with that page, so pages read this and not the
+ * race: with the whole race in each of about 1,900 pages, the build runs out of memory.
+ */
+export async function getOlympiadPlayerView(event: OlympiadEvent, fideId: number): Promise<PlayerView | null> {
+  'use cache';
+  cacheLife('max');
+  cacheTag(tags.games(event));
+  cacheTag(tags.ref(event));
+  const view = playerView(await getOlympiadBoardRace(event), fideId);
+  return view && { ...view, games: await getOlympiadPlayerGames(event, fideId) };
 }
 
 /** One board's leaderboard rows, ready for the client (no per-round arrays). */
