@@ -102,9 +102,9 @@ export function FaceOff({ variant, sides, p1, base, preview, score, scoreLabel, 
           hero ? 'md:grid-cols-[minmax(0,21fr)_minmax(0,58fr)_minmax(0,21fr)] xl:grid-cols-[268px_minmax(0,1fr)_268px]' : 'md:grid-cols-[minmax(0,17fr)_minmax(0,66fr)_minmax(0,17fr)] xl:grid-cols-[220px_minmax(0,1fr)_220px]',
         )}
       >
-        <Portrait side={a} className="col-start-1 row-start-1" />
+        <Portrait {...a.portrait} field="bg-p1-field" priority className="col-start-1 row-start-1" />
         {scoreSlot('col-start-2 row-start-1 pb-3 md:hidden')}
-        <Portrait side={b} className="col-start-3 row-start-1" />
+        <Portrait {...b.portrait} field="bg-p2-field" priority className="col-start-3 row-start-1" />
 
         <div className="col-span-3 row-start-2 min-w-0 border-t-2 border-rule pt-2 [container-type:inline-size] md:col-span-1 md:col-start-2 md:row-start-1 md:border-t-0 md:pt-0">
           <div className="grid grid-cols-2 items-end gap-x-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
@@ -142,18 +142,29 @@ export function FaceOff({ variant, sides, p1, base, preview, score, scoreLabel, 
   );
 }
 
+export interface PortraitProps {
+  src: string;
+  alt: string;
+  cutout: boolean;
+  /** Background class of the field. */
+  field: string;
+  sizes?: string;
+  priority?: boolean;
+  /** Off for a photo that must be shown as it is. */
+  mono?: boolean;
+  className?: string;
+}
+
 /** The player's field, filled from 13% down; the black-and-white cut-out breaks out of its top edge. */
-function Portrait({ side, className }: { side: FaceOffSide; className?: string }) {
-  const field = side.id === 1 ? 'bg-p1-field' : 'bg-p2-field';
-  const { src, alt, cutout } = side.portrait;
+export function Portrait({ src, alt, cutout, field, sizes = '(min-width: 768px) 268px, 34vw', priority = false, mono = true, className }: PortraitProps) {
   return (
     <div className={cn('relative aspect-square overflow-hidden md:aspect-[1/1.1]', className)}>
       <span aria-hidden className={cn('absolute inset-x-0 bottom-0 top-[13%] origin-bottom group-data-[enter]/enter:animate-grow', field)} />
       {cutout ? (
-        <Image src={src} alt={alt} width={704} height={948} priority sizes="(min-width: 768px) 268px, 34vw" className="absolute inset-x-0 top-0 h-auto w-full origin-bottom grayscale group-data-[enter]/enter:animate-settle" />
+        <Image src={src} alt={alt} width={704} height={948} priority={priority} sizes={sizes} className="absolute inset-x-0 top-0 h-auto w-full origin-bottom grayscale group-data-[enter]/enter:animate-settle" />
       ) : (
         <span className="absolute inset-x-0 bottom-0 top-[13%] p-[3px]">
-          <span className="relative block h-full w-full overflow-hidden"><Image src={src} alt={alt} fill priority sizes="(min-width: 768px) 268px, 34vw" className="object-cover object-top grayscale" /></span>
+          <span className="relative block h-full w-full overflow-hidden"><Image src={src} alt={alt} fill priority={priority} sizes={sizes} className={cn('object-cover object-top', mono && 'grayscale')} /></span>
         </span>
       )}
     </div>

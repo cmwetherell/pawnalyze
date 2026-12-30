@@ -1,3 +1,5 @@
 {
-  "crons": []
+  "crons": [
+    { "path": "/api/cron/wrb-sync", "schedule": "*/3 5-20 30 12 *" }
+  ]
 }
