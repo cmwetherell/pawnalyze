@@ -94,7 +94,7 @@ export async function GET(req: NextRequest) {
         .select(selectColumns)
         .orderBy(sql`RANDOM()`)
         .execute()
-        .then(results => results.filter((row) =>
+        .then((results: any[]) => results.filter((row) =>
           filters.every((filter: string) => {
             const [gameId_a, gameId_b, roundStr, outcome] = filter.split("|");
             const gameId = `${gameId_a}|${gameId_b}`;
