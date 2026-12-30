@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { RESULT_CACHE_HEADERS } from '@/lib/cacheHeaders';
 import { N_ROUNDS, isOlympiadEvent } from '@/lib/olympiad/config';
 import { parseFilters } from '@/lib/olympiad/filters';
 import { getOlympiadRoundOdds, getOlympiadRun, getOlympiadSummary } from '@/lib/olympiad/queries';
-
-const CACHE_HEADERS = { 'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=604800' };
 
 export async function GET(req: NextRequest) {
   try {
@@ -40,7 +39,7 @@ export async function GET(req: NextRequest) {
     for (const id of Object.keys(odds.teams)) {
       if (!participantIds.has(Number(id))) delete odds.teams[Number(id)];
     }
-    return NextResponse.json(odds, { headers: CACHE_HEADERS });
+    return NextResponse.json(odds, { headers: RESULT_CACHE_HEADERS });
   } catch (e: unknown) {
     console.error(e);
     const message = e instanceof Error ? e.message : 'unknown';

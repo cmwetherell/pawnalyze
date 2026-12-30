@@ -98,7 +98,7 @@ function toRun(r: RunsTable): Run {
 
 export async function getOlympiadTeams(event: OlympiadEvent): Promise<Team[]> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(tags.ref(event));
   const rows = await db()
     .selectFrom('olympiad_2026_teams')
@@ -113,7 +113,7 @@ export async function getOlympiadTeams(event: OlympiadEvent): Promise<Team[]> {
 
 export async function getOlympiadPlayers(event: OlympiadEvent): Promise<Player[]> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(tags.ref(event));
   const rows = await db()
     .selectFrom('olympiad_2026_players')
@@ -129,7 +129,7 @@ export async function getOlympiadPlayers(event: OlympiadEvent): Promise<Player[]
 
 export async function getOlympiadMatches(event: OlympiadEvent): Promise<Match[]> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(tags.ref(event));
   const rows = await db()
     .selectFrom('olympiad_2026_matches')
@@ -151,7 +151,7 @@ export async function getOlympiadMatches(event: OlympiadEvent): Promise<Match[]>
 
 export async function getOlympiadRun(event: OlympiadEvent): Promise<Run | null> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(tags.sims(event));
   // Local development only: point the site at a run that is not (yet) flagged current.
   const devRun = process.env.NODE_ENV !== 'production' ? Number(process.env.OLYMPIAD_DEV_RUN_ID) : NaN;
@@ -163,7 +163,7 @@ export async function getOlympiadRun(event: OlympiadEvent): Promise<Run | null> 
 
 export async function getOlympiadSummary(event: OlympiadEvent, runId: number): Promise<TeamSummary[]> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(tags.sims(event));
   const rows = await db()
     .selectFrom('olympiad_2026_team_summary')
@@ -272,7 +272,7 @@ async function numberingMap(
  */
 export async function getOlympiadSummaryHistory(event: OlympiadEvent): Promise<HistoryPoint[]> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(tags.sims(event));
   const current = await getOlympiadRun(event);
   if (!current) return [];
@@ -345,7 +345,7 @@ export async function getOlympiadSummaryHistory(event: OlympiadEvent): Promise<H
  */
 export async function getOlympiadOfficialStandings(event: OlympiadEvent): Promise<OfficialStandings | null> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(tags.ref(event));
   const rows = await db()
     .selectFrom('olympiad_2026_standings')
@@ -369,7 +369,7 @@ export async function getOlympiadOfficialStandings(event: OlympiadEvent): Promis
  */
 export async function getOlympiadRunAtRound(event: OlympiadEvent, roundsCompleted: number): Promise<Run | null> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(tags.sims(event));
   const row = await db()
     .selectFrom('olympiad_2026_runs')
@@ -384,7 +384,7 @@ export async function getOlympiadRunAtRound(event: OlympiadEvent, roundsComplete
 
 export async function getOlympiadStatus(event: OlympiadEvent): Promise<OlympiadStatus> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(tags.ref(event));
   cacheTag(tags.sims(event));
   const [run, agg] = await Promise.all([
@@ -422,7 +422,7 @@ export async function getOlympiadScenario(
   teamIds: number[],
 ): Promise<ScenarioResult> {
   'use cache';
-  cacheLife('days');
+  cacheLife('max');
   cacheTag(tags.scenario(event));
 
   const where = picks.length ? sql`AND ${sql.join(predicates(picks), sql` AND `)}` : sql``;
@@ -475,7 +475,7 @@ export async function getOlympiadTeamDetail(
   picks: Pick[],
 ): Promise<TeamDetail> {
   'use cache';
-  cacheLife('days');
+  cacheLife('max');
   cacheTag(tags.scenario(event));
 
   const where = picks.length ? sql`AND ${sql.join(predicates(picks), sql` AND `)}` : sql``;
@@ -527,7 +527,7 @@ export async function getOlympiadProjectedPairings(
   nTeams: number,
 ): Promise<Match[]> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(tags.sims(event));
   if (round < 1 || round > N_ROUNDS) return [];
   const r = sql.lit(round);
@@ -563,7 +563,7 @@ export async function getOlympiadTeamOpponents(
   picks: Pick[],
 ): Promise<TeamOpponents> {
   'use cache';
-  cacheLife('days');
+  cacheLife('max');
   cacheTag(tags.scenario(event));
 
   const empty: TeamOpponents = {
@@ -623,7 +623,7 @@ export async function getOlympiadRoundOdds(
   picks: Pick[],
 ): Promise<RoundOdds> {
   'use cache';
-  cacheLife('days');
+  cacheLife('max');
   cacheTag(tags.scenario(event));
 
   const empty: RoundOdds = { round, total: 0, teams: {} };
@@ -663,7 +663,7 @@ function scoreFor(result: string, color: 'w' | 'b'): 0 | 0.5 | 1 | null {
 /** Every finished board game of the event, without moves. */
 export async function getOlympiadGames(event: OlympiadEvent): Promise<Game[]> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(tags.games(event));
   const rows = await db()
     .selectFrom('olympiad_2026_games')
@@ -684,8 +684,9 @@ export async function getOlympiadGames(event: OlympiadEvent): Promise<Game[]> {
 
 /** Per-board TPR leaderboards for the individual medals, keyed by FIDE id (stable across seed renumbering). */
 export async function getOlympiadBoardRace(event: OlympiadEvent): Promise<BoardRace> {
-  'use cache';
-  cacheLife('hours');
+  // Shared by all instances: every player card is drawn from it at request time.
+  'use cache: remote';
+  cacheLife('max');
   cacheTag(tags.games(event));
   cacheTag(tags.ref(event));
   const [games, players, teams, run, status] = await Promise.all([
@@ -697,7 +698,7 @@ export async function getOlympiadBoardRace(event: OlympiadEvent): Promise<BoardR
 /** One player's games with moves (a handful of rows, so the PGN column is fine here). */
 export async function getOlympiadPlayerGames(event: OlympiadEvent, fideId: number): Promise<PlayerGame[]> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(tags.games(event));
   const rows = await db()
     .selectFrom('olympiad_2026_games')
@@ -727,7 +728,7 @@ export async function getOlympiadPlayerGames(event: OlympiadEvent, fideId: numbe
 /** One board's leaderboard rows, ready for the client (no per-round arrays). */
 export async function getOlympiadBoardRows(event: OlympiadEvent, board: number): Promise<BoardRows> {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   cacheTag(tags.games(event));
   cacheTag(tags.ref(event));
   const race = await getOlympiadBoardRace(event);

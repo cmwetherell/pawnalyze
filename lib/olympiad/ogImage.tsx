@@ -1,4 +1,5 @@
 import { cacheLife } from 'next/cache';
+import { RESULT_CACHE_HEADERS } from '@/lib/cacheHeaders';
 import { OgFigure, OgFlag, OgFrame, OgMedal, OgPips, OgRow, OgTitle, clip, ogColor, ogDisplay, ogMedalColor, ogPct, ogPng, ogResponse } from '@/lib/og/kit';
 import { BOARD_LABELS, N_ROUNDS, OLYMPIAD_EVENTS, boardLabel } from './config';
 import { MEDAL_WORD, contenders, medalPlaces } from './medals';
@@ -25,7 +26,7 @@ export async function olympiadOgImage(event: OlympiadEvent) {
 /** Cached, with the data's tags, so a revalidation redraws it before the route is prerendered again (see ogPng). */
 async function olympiadOgPng(event: OlympiadEvent) {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   return ogPng(titleOf(event), () => renderOlympiadOg(event));
 }
 
@@ -94,7 +95,7 @@ export async function boardRaceOgImage(event: OlympiadEvent) {
 
 async function boardRaceOgPng(event: OlympiadEvent) {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   return ogPng(`${titleOf(event)} board prizes`, () => renderBoardRaceOg(event));
 }
 
@@ -145,12 +146,14 @@ async function renderBoardRaceOg(event: OlympiadEvent) {
 
 /** Social card for one player in the board-prize race. */
 export async function playerOgImage(event: OlympiadEvent, fideId: number) {
-  return ogResponse(await playerOgPng(event, fideId));
+  // Drawn on request, so it is the CDN that keeps it. Without the data this throws, and no fallback card is kept.
+  await getOlympiadBoardRace(event);
+  return ogResponse(await playerOgPng(event, fideId), RESULT_CACHE_HEADERS);
 }
 
 async function playerOgPng(event: OlympiadEvent, fideId: number) {
   'use cache';
-  cacheLife('hours');
+  cacheLife('max');
   return ogPng(`${titleOf(event)} board prizes`, () => renderPlayerOg(event, fideId));
 }
 

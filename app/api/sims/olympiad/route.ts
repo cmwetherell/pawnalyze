@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { RESULT_CACHE_HEADERS } from "@/lib/cacheHeaders";
 import { createKysely } from "@vercel/postgres-kysely";
 import { sql } from "kysely";
 
@@ -14,18 +15,9 @@ interface Database {
   };
 }
 
-export async function POST(req: NextRequest) {
+export async function GET(req: NextRequest) {
   try {
-    if (req.method !== "POST") {
-      return new NextResponse(
-        JSON.stringify({ message: "Method Not Allowed" }),
-        {
-          status: 405,
-          headers: { "Content-Type": "application/json" },
-        }
-      );
-    }
-
+    void req.nextUrl.searchParams; // at request time, not at build
     const db = createKysely<Database>();
     const table = "olympiad_2024";
 
@@ -123,7 +115,7 @@ export async function POST(req: NextRequest) {
 
     return new NextResponse(JSON.stringify(response), {
       status: 200,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...RESULT_CACHE_HEADERS },
     });
   } catch (e: any) {
     console.error(e);

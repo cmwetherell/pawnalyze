@@ -24,14 +24,14 @@ export type SimulationFilter = {
 
 /**
  * Fetch simulation data for a tournament with no game filters applied.
- * Cached with 'hours' profile via Next.js Cache Components.
+ * Cached with the 'max' profile via Next.js Cache Components.
  */
 export async function getBaseSimulationData(
   eventTable: EventTable,
   limitSims: number = 10000
 ): Promise<SimulationRow[]> {
   'use cache'
-  cacheLife('hours')
+  cacheLife('max')
   cacheTag(`sims-${eventTable}`)
 
   const db = createKysely<Database>()
@@ -58,7 +58,7 @@ export async function getBaseSimulationData(
 /**
  * Fetch filtered simulation data for a specific set of game outcome filters.
  * Returns only the "Simulated" round — combine with getBaseSimulationData() for full results.
- * Cached with 'hours' profile; cache key auto-generated from serialized arguments.
+ * Cached with the 'max' profile; cache key auto-generated from serialized arguments.
  */
 export async function getSimulatedRoundData(
   eventTable: EventTable,
@@ -66,7 +66,7 @@ export async function getSimulatedRoundData(
   limitSims: number = 10000
 ): Promise<SimulationRow[]> {
   'use cache'
-  cacheLife('hours')
+  cacheLife('max')
   cacheTag(`sims-filtered-${eventTable}`)
 
   if (filters.length === 0) return []

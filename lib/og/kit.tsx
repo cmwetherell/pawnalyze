@@ -122,8 +122,8 @@ export async function ogPng(title: string, card: () => Promise<ReactElement> | R
 }
 
 /** Serves bytes from ogPng. */
-export function ogResponse(png: Uint8Array): Response {
-  return new Response(png, { headers: { 'Content-Type': 'image/png' } });
+export function ogResponse(png: Uint8Array, headers?: Record<string, string>): Response {
+  return new Response(png, { headers: { 'Content-Type': 'image/png', ...headers } });
 }
 
 // ---- Words

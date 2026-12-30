@@ -37,7 +37,7 @@ const PLAYERS: Record<string, { name: string; short: string; flag: string; tone:
 
 async function fetchSims(filters: string[]): Promise<MatchSims> {
   for (let i = 1; ; i++) {
-    const res = await fetch('/api/sims/wcc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filters }) });
+    const res = await fetch(`/api/sims/wcc?${new URLSearchParams([...filters].sort().map(f => ['f', f]))}`);
     if (res.ok) return res.json();
     if (i === TRIES) throw new Error(`Server responded with an error: ${res.status}`);
   }
@@ -103,7 +103,7 @@ export function Wcc2024Results({ notice }: { notice?: ReactNode }) {
   const leader = entries.length > 0 ? entries.reduce((a, b) => (b.values[end] > a.values[end] ? b : a)) : null;
   if (leader) leader.emphasis = 'strong';
   const pct = (i: number) => (leader ? formatPct(leader.values[i], 0) : '');
-  // Every load draws another sample, so the finding is in words that hold for all of them.
+  // The sample is drawn anew from time to time, so the finding is in words that hold for all of them.
   const clear = (a: OddsEntry | undefined, b: OddsEntry | undefined, i: number) => Boolean(a && b && clearlyAbove(a.values[i], b.values[i], rounds[i].nSims));
   const other = entries.find(e => e !== leader);
   const steps = leader && end > 0 ? [
@@ -139,7 +139,7 @@ export function Wcc2024Results({ notice }: { notice?: ReactNode }) {
                   ariaLabel={`Share of simulations won after each round. ${leader ? `${leader.name}: ${pct(0)} before round 1, ${pct(end)} after round ${played}.` : ''}`}
                   note={inScenario
                     ? `Based on ${sims.nSimsForHighestRound.toLocaleString('en-US')} simulations after round ${played} that match your scenario.`
-                    : `Based on a random sample of ${sample.toLocaleString('en-US')} stored simulations, drawn anew on each load. Only a few are from after game ${played}.`}
+                    : `Based on a random sample of ${sample.toLocaleString('en-US')} stored simulations. Only a few are from after game ${played}.`}
                   height={{ desktop: 560, phone: 300 }}
                   start={over && end === rounds.length - 1 ? 'first' : 'last'}
                   busy={loading}
