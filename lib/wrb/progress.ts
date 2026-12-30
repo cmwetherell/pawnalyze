@@ -1,5 +1,5 @@
 import { knockoutMatches } from './standings';
-import type { WrbGame, WrbRound } from './types';
+import type { OddsPoint, WrbGame, WrbRound } from './types';
 
 /** Last round of the Swiss of which every game is over and stored; rounds after a gap do not count. */
 export function lastCompleteRound(rounds: WrbRound[], games: WrbGame[]): number {
@@ -31,4 +31,10 @@ export function seqLabel(seq: number): string {
   if (seq <= KO_SEQ) return `After round ${seq}`;
   const played = seq - KO_SEQ;
   return `After ${played} knockout game${played === 1 ? '' : 's'}`;
+}
+
+/** The newest forecast, likeliest champion first. */
+export function latestOdds(odds: OddsPoint[]): { seq: number | null; odds: OddsPoint[] } {
+  const seq = odds.length ? Math.max(...odds.map(o => o.seq)) : null;
+  return { seq, odds: odds.filter(o => o.seq === seq).sort((a, b) => b.pTitle - a.pTitle || b.pTop4 - a.pTop4) };
 }

@@ -1,5 +1,6 @@
+import type { ComponentProps } from 'react';
+
 import { LineChart } from '@/components/charts/LineChart';
-import { PortraitRow } from '@/components/chess/PortraitRow';
 import { Page } from '@/components/layout/Page';
 import { Part } from '@/components/layout/Part';
 import { Section } from '@/components/layout/Section';
@@ -16,17 +17,17 @@ import { seriesTone } from '@/lib/theme/tones';
 import { KNOCKOUT_SIZE, WRB_EVENTS, familyName, formatPoints, printName, roundLabel } from '@/lib/wrb/config';
 import { roundKey, type LiveRound } from '@/lib/wrb/live';
 import { modelFor } from '@/lib/wrb/model';
-import { WRB_PHOTOS } from '@/lib/wrb/photos';
-import { KO_SEQ, champion, lastCompleteRound, seqLabel } from '@/lib/wrb/progress';
+import { KO_SEQ, champion, lastCompleteRound, latestOdds, seqLabel } from '@/lib/wrb/progress';
 import { getWrbData } from '@/lib/wrb/queries';
 import { knockoutMatches, standings, type KnockoutMatch, type Standing } from '@/lib/wrb/standings';
 import { N_SIMS } from '@/lib/wrb/sync';
 import type { OddsPoint, WrbEvent, WrbPlayer, WrbRound } from '@/lib/wrb/types';
 import { BlitzLive } from './BlitzLive';
+import { ContendersRow, contenderIds } from './ContendersRow';
 import { KnockoutMatchRow } from './KnockoutMatchRow';
 import { StandingsTable } from './StandingsTable';
 import { WrbHead } from './WrbHead';
-import { WrbPhotoCredits, WrbPhotoLine } from './WrbPhotoCredits';
+import { WrbPhotoCredits } from './WrbPhotoCredits';
 
 const TOP_ODDS = 12;
 const CHART_LINES = 6;
@@ -61,8 +62,7 @@ export async function BlitzPage({ event }: { event: WrbEvent }) {
   const live = rounds.some(r => r.status === 'live');
   const name = (p: WrbPlayer) => printName(p.name, p.fed);
 
-  const lastSeq = odds.length ? Math.max(...odds.map(o => o.seq)) : null;
-  const now = odds.filter(o => o.seq === lastSeq).sort((a, b) => b.pTitle - a.pTitle || b.pTop4 - a.pTop4);
+  const { seq: lastSeq, odds: now } = latestOdds(odds);
   const favorite = now[0] && byId.get(now[0].fideId);
   const leader = table[0];
 
@@ -78,9 +78,7 @@ export async function BlitzPage({ event }: { event: WrbEvent }) {
       </>
     ) : undefined;
 
-  // The four likeliest to win; after the final the champion, the runner-up and the beaten semifinalists.
-  const ko = [...matches].sort((a, b) => (a.stage === 'final' ? 0 : 1) - (b.stage === 'final' ? 0 : 1)).flatMap(m => m.players);
-  const faces = winnerId !== null ? [...new Set([winnerId, ...ko])].slice(0, KNOCKOUT_SIZE) : now.slice(0, KNOCKOUT_SIZE).map(o => o.fideId);
+  const faces = contenderIds(now, matches, winnerId);
 
   // The broadcasts to follow in the browser: top boards of the Swiss, and the knockout.
   const tours = [cfg.tours.find(t => t.stage === 'swiss'), cfg.tours.find(t => t.stage === 'knockout')].flatMap(t => (t ? [t.id] : []));
@@ -121,32 +119,17 @@ export async function BlitzPage({ event }: { event: WrbEvent }) {
   );
 }
 
-interface ContendersProps { ids: number[]; odds: OddsPoint[]; seq: number | null; table: Standing[]; byId: Map<number, WrbPlayer>; winnerId: number | null }
+type ContendersProps = ComponentProps<typeof ContendersRow> & { seq: number | null };
 
-/** The faces of the fight for the title. Colors follow the chart of the odds. */
-function Contenders({ ids, odds, seq, table, byId, winnerId }: ContendersProps) {
+function Contenders({ seq, ...row }: ContendersProps) {
+  const { ids, winnerId } = row;
   if (ids.length < 3 || seq === null) return null;
-  const chance = new Map(odds.map(o => [o.fideId, o.pTitle]));
-  const place = new Map(table.map(s => [s.fideId, s]));
   return (
     <Section
       id="contenders" rule={false} title={winnerId !== null ? 'The final four' : ids.length === KNOCKOUT_SIZE ? 'The four favorites' : 'The favorites'}
       finding={winnerId !== null ? undefined : `Chance to win the title. ${seqLabel(seq)}.`}
     >
-      <PortraitRow
-        label={winnerId !== null ? 'The final four' : 'Title favorites'} credit={<WrbPhotoLine ids={ids} />}
-        places={ids.flatMap((id, i) => {
-          const p = byId.get(id);
-          const s = place.get(id);
-          return p ? [{
-            key: id, name: printName(p.name, p.fed), flag: p.fed, tone: seriesTone(i), portrait: WRB_PHOTOS[id], champion: id === winnerId,
-            stats: [
-              ...(winnerId === null ? [{ label: 'Title', value: formatPct(chance.get(id) ?? 0, 0) }] : []),
-              ...(s ? [{ label: winnerId === null ? 'Points' : 'Points in the Swiss', value: formatPoints(s.points) }] : []),
-            ],
-          }] : [];
-        })}
-      />
+      <ContendersRow {...row} />
     </Section>
   );
 }
