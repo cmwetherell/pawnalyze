@@ -27,7 +27,7 @@ export function WrbHead({ event, status, lead, facts }: WrbHeadProps) {
       lead={lead} foldLead
       facts={[
         ...facts, `${VENUE}, ${cfg.timeControl}`,
-        <TextLink key="other" tap href={other.href}>{other.kind === 'rapid' ? 'Rapid results' : 'Follow the blitz live'}</TextLink>,
+        <TextLink key="other" tap href={other.href}>{other.kind === 'rapid' ? 'Rapid results' : 'Blitz results'}</TextLink>,
         <TextLink key="cr" tap href={cfg.chessResults}>chess-results</TextLink>,
       ]}
     />
