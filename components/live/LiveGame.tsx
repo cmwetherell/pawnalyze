@@ -175,6 +175,7 @@ export function GameView({ round, gameId, label, playerHref, children }: GameVie
   const [feed] = useState(() => new BroadcastFeed({
     roundId: round.id,
     finished: round.finished,
+    relay: gameId !== undefined,
     pick: isMatch
       ? h => [h.WhiteFideId, h.BlackFideId].map(Number).sort().join() === [PLAYER_DEFAULTS[1].fideId, PLAYER_DEFAULTS[2].fideId].sort().join()
       : gameId ? h => (h.GameURL ?? '').endsWith(`/${gameId}`) : firstGamePicker(),

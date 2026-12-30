@@ -11,13 +11,16 @@ import { getWrbData } from '@/lib/wrb/queries';
 import { knockoutMatches, standings } from '@/lib/wrb/standings';
 import { N_SIMS } from '@/lib/wrb/sync';
 import { ContendersRow, contenderIds } from './ContendersRow';
+import { KnockoutFeature, knockoutView } from './KnockoutFeature';
 
 const EVENT = 'blitz-open';
 
 /** The open blitz championship on the home page: the four favorites and their chances, then the final four. */
 export async function BlitzFeature() {
   const cfg = WRB_EVENTS[EVENT];
-  const { players, rounds, games, odds } = await getWrbData(EVENT);
+  const data = await getWrbData(EVENT);
+  const { players, rounds, games, odds } = data;
+  const duels = knockoutView(EVENT, data);
   const byId = new Map(players.map(p => [p.fideId, p]));
   const winnerId = champion(games);
   const winner = winnerId === null ? undefined : byId.get(winnerId);
@@ -38,9 +41,9 @@ export async function BlitzFeature() {
           <HeadingLink href={cfg.href}><Heading level={2} style="h3">{cfg.title}, {VENUE}</Heading></HeadingLink>
           {status && <div className="type-small text-ink-2">{status}</div>}
         </div>
-        {ids.length > 0 && <ContendersRow event={EVENT} ids={ids} odds={now} table={table} byId={byId} winnerId={winnerId} />}
+        {duels ? <KnockoutFeature event={EVENT} data={data} view={duels} size="feature" refresh={!winner} /> : ids.length > 0 && <ContendersRow event={EVENT} ids={ids} odds={now} table={table} byId={byId} winnerId={winnerId} />}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
-          {!winner && seq !== null && <p className="type-small text-ink-3">Title chances from {N_SIMS.toLocaleString('en-US')} simulations. {seqLabel(seq)}.</p>}
+          {!winner && !duels && seq !== null && <p className="type-small text-ink-3">Title chances from {N_SIMS.toLocaleString('en-US')} simulations. {seqLabel(seq)}.</p>}
           <div className="flex flex-wrap gap-3 max-sm:w-full [&>*]:grow sm:[&>*]:grow-0">
             {winner ? <Button variant="primary" href={cfg.href}>See how it ended</Button> : (
               <>

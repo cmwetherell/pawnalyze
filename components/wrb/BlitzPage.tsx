@@ -25,6 +25,7 @@ import { N_SIMS } from '@/lib/wrb/sync';
 import type { OddsPoint, WrbEvent, WrbPlayer, WrbRound } from '@/lib/wrb/types';
 import { BlitzLive } from './BlitzLive';
 import { ContendersRow, contenderIds } from './ContendersRow';
+import { KnockoutFeature, knockoutView } from './KnockoutFeature';
 import { KnockoutMatchRow } from './KnockoutMatchRow';
 import { StandingsTable } from './StandingsTable';
 import { WrbHead } from './WrbHead';
@@ -52,7 +53,8 @@ const toLive = (r: WrbRound): LiveRound => ({
 export async function BlitzPage({ event }: { event: WrbEvent }) {
   const cfg = WRB_EVENTS[event];
   const model = modelFor(cfg.section);
-  const { players, rounds, games, odds } = await getWrbData(event);
+  const data = await getWrbData(event);
+  const { players, rounds, games, odds } = data;
   const byId = new Map(players.map(p => [p.fideId, p]));
   const done = lastCompleteRound(rounds, games);
   const table = standings(players, games, done);
@@ -71,7 +73,14 @@ export async function BlitzPage({ event }: { event: WrbEvent }) {
     : live ? { text: 'Live', live: true }
       : swissOver ? { text: 'Knockout' }
         : done > 0 ? { text: `After round ${done} of ${cfg.rounds}` } : { text: 'Results loading' };
+  const duels = knockoutView(event, data);
   const lead = winner ? `${name(winner)} is the world blitz champion.`
+    : duels ? (
+      <>
+        {duels.stage === 'semi' ? 'Four players are left, and two places in the final.' : `${duels.duels[0].sides[0].name} against ${duels.duels[0].sides[1].name} for the title.`}
+        {favorite && <> The favorite is {name(favorite)}, at {formatPct(now[0].pTitle, 0)}.</>}
+      </>
+    )
     : leader && done > 0 ? (
       <>
         {name(leader.player)} {table[1]?.points === leader.points ? 'is in front on tiebreak' : 'leads'} with {formatPoints(leader.points)} points from {done} rounds.
@@ -79,7 +88,7 @@ export async function BlitzPage({ event }: { event: WrbEvent }) {
       </>
     ) : undefined;
 
-  const faces = contenderIds(now, matches, winnerId);
+  const faces = duels ? duels.ids : contenderIds(now, matches, winnerId);
 
   // The broadcasts to follow in the browser: top boards of the Swiss, and the knockout.
   const tours = [cfg.tours.find(t => t.stage === 'swiss'), cfg.tours.find(t => t.stage === 'knockout')].flatMap(t => (t ? [t.id] : []));
@@ -87,7 +96,11 @@ export async function BlitzPage({ event }: { event: WrbEvent }) {
   return (
     <Page kind="dashboard">
       <WrbHead event={event} status={status} lead={lead} facts={[`${cfg.rounds}-round Swiss, then a four-player knockout`, ...(players.length ? [`${players.length} players`] : [])]} />
-      <Contenders event={event} ids={faces} odds={now} seq={lastSeq} table={table} byId={byId} winnerId={winnerId} />
+      {duels ? (
+        <Section id="contenders" rule={false} layout="plain" label={duels.stage === 'semi' ? 'The semifinals' : 'The final'} title={winner ? 'The champion' : duels.stage === 'semi' ? 'The semifinals' : 'The final'}>
+          <KnockoutFeature event={event} data={data} view={duels} size={duels.stage === 'semi' ? 'feature' : 'hero'} />
+        </Section>
+      ) : <Contenders event={event} ids={faces} odds={now} seq={lastSeq} table={table} byId={byId} winnerId={winnerId} />}
       <BlitzLive event={event} tours={tours} initial={liveRounds(rounds, games)} over={winner !== undefined} />
       {now.length > 0 && !winner && <TitleOdds event={event} odds={now} seq={lastSeq as number} byId={byId} table={table} />}
       {lastSeq !== null && <OddsHistory odds={odds} byId={byId} winnerId={winnerId} />}

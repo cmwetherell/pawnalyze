@@ -9,6 +9,10 @@ import { PgnSplitter, parseLiveGame, splitPgn, type LiveGame } from './pgn';
 import { Store, sleep, withTimeout } from './store';
 
 export const LICHESS = 'https://lichess.org';
+/** The same answers through this site, which asks Lichess once for everybody (app/api/live/lichess). */
+export const relayed = (path: string) => `/api/live/lichess?path=${encodeURIComponent(path)}`;
+/** Between two reads through the site while there is no stream. */
+const RELAY_EVERY_MS = 6_000;
 /** Lichess sends a keep-alive every 60 s when nothing happens. */
 const STALL_MS = 90_000;
 const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 20_000, 30_000];
@@ -33,6 +37,8 @@ export interface FeedOptions {
   /** Round is over: load it once, no stream. */
   finished?: boolean;
   base?: string;
+  /** Read through this site first, and go on doing so while Lichess refuses the stream. */
+  relay?: boolean;
   stallMs?: number;
   backoffMs?: number[];
   rateLimitMs?: number;
@@ -96,6 +102,15 @@ export class BroadcastFeed extends Store<FeedSnapshot> {
       }
       if (signal.aborted) return;
       this.patch({ status: 'reconnecting' });
+      if (this.opt.relay) {
+        // The game goes on through the site until it is time to ask for the stream again.
+        for (const until = Date.now() + wait; !signal.aborted;) {
+          if (await this.poll(signal)) this.patch({ status: 'streaming' });
+          if (Date.now() >= until) break;
+          await this.pause(Math.min(RELAY_EVERY_MS, until - Date.now()), signal);
+        }
+        continue;
+      }
       const limited = wait >= (this.opt.rateLimitMs ?? RATE_LIMIT_MS);
       if (!limited) await this.poll(signal);
       await this.pause(wait, signal);
@@ -121,11 +136,12 @@ export class BroadcastFeed extends Store<FeedSnapshot> {
 
   private async poll(signal: AbortSignal): Promise<boolean> {
     try {
-      const res = await fetch(`${this.base}/api/broadcast/round/${this.opt.roundId}.pgn`, {
-        signal: withTimeout(signal, 15_000), cache: 'no-store',
-      });
+      const path = `/api/broadcast/round/${this.opt.roundId}.pgn`;
+      const get = (url: string) => fetch(url, { signal: withTimeout(signal, 15_000), cache: 'no-store' });
+      let res = this.opt.relay ? await get(relayed(path)).catch(() => null) : null;
+      if (!res?.ok) res = await get(`${this.base}${path}`);
       if (!res.ok) throw new HttpError(res.status);
-      splitPgn(await res.text()).forEach(p => this.apply(p));
+      splitPgn(await res.text()).forEach(p => this.apply(p, true));
       if (this.getSnapshot().unreachable) this.patch({ unreachable: false });
       return true;
     } catch {
@@ -169,13 +185,15 @@ export class BroadcastFeed extends Store<FeedSnapshot> {
     }
   }
 
-  private apply(pgn: string) {
+  /** `mayLag`: an answer that can be seconds old never takes moves back. */
+  private apply(pgn: string, mayLag = false) {
     const tags: Record<string, string> = {};
     for (const m of pgn.matchAll(/^\[(\w+)\s+"([^"]*)"\]/gm)) tags[m[1]] = m[2];
     if (!this.opt.pick(tags) || pgn === this.lastPgn) return;
-    this.lastPgn = pgn;
     const prev = this.getSnapshot().game;
     const game = parseLiveGame(pgn);
+    if (mayLag && prev && (game.positions.length < prev.positions.length || (prev.result && !game.result))) return;
+    this.lastPgn = pgn;
     const moved = prev !== null && game.positions.length > prev.positions.length;
     this.patch({ game, ...(moved ? { lastMoveAt: Date.now() } : {}) });
   }
@@ -183,7 +201,8 @@ export class BroadcastFeed extends Store<FeedSnapshot> {
   /** How long the side to move has been thinking, so the clocks are right on arrival. */
   private async loadThinkTime(signal: AbortSignal) {
     try {
-      const res = await fetch(`${this.base}/api/broadcast/-/-/${this.opt.roundId}`, {
+      const path = `/api/broadcast/-/-/${this.opt.roundId}`;
+      const res = await fetch(this.opt.relay ? relayed(path) : `${this.base}${path}`, {
         signal: withTimeout(signal, 15_000), cache: 'no-store',
       });
       if (!res.ok) return;

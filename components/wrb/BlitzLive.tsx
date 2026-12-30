@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { GameView } from '@/components/live/LiveGame';
 import { Container } from '@/components/layout/Container';
@@ -14,6 +14,7 @@ import { Row, Rows } from '@/components/ui/Rows';
 import { ScrollRow } from '@/components/ui/ScrollRow';
 import { Segmented, type SegmentedItem } from '@/components/ui/Segmented';
 import { useNow } from '@/hooks/useNow';
+import { usePoll } from '@/hooks/usePoll';
 import { setUrlParam, useUrlParam } from '@/hooks/useUrlParam';
 import { WHOLE_STAGE, playerHref, roundLabel } from '@/lib/wrb/config';
 import { PollStore, currentRound, parseBoards, parseLiveRounds, roundKey, roundShort, type LiveBoard, type LiveRound, type LiveSide } from '@/lib/wrb/live';
@@ -24,12 +25,6 @@ const BOARDS_EVERY_MS = 12_000;
 const PAGE_EVERY_MS = 60_000;
 /** Boards listed before "Show all". */
 const FIRST_BOARDS = 10;
-
-function usePoll<T>(make: () => PollStore<T>) {
-  const [store] = useState(make);
-  useEffect(() => { store.start(); return () => store.stop(); }, [store]);
-  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-}
 
 interface BlitzLiveProps {
   event: WrbEvent;
@@ -63,7 +58,7 @@ export function BlitzLive({ event, tours, initial, over }: BlitzLiveProps) {
   const next = now === null ? null : rounds.find(r => !r.finished && !r.ongoing && r.startsAt !== null && r.startsAt > now) ?? null;
 
   return (
-    <>
+    <div id="live">
       <Container className="pb-4 md:pb-6">
         <RoundPicker rounds={rounds} current={round ? roundKey(round) : null} clock={now !== null} onPick={k => { setUrlParam('board', null); setUrlParam('round', auto && k === roundKey(auto) ? null : k); }} />
         {next && !rounds.some(r => r.ongoing) && (
@@ -79,7 +74,7 @@ export function BlitzLive({ event, tours, initial, over }: BlitzLiveProps) {
             <EmptyState busy title={failed ? 'Lichess cannot be reached right now' : 'Loading the broadcast'} body={failed ? 'Trying again.' : undefined} />
           </Section>
         )}
-    </>
+    </div>
   );
 }
 
