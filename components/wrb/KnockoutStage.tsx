@@ -64,7 +64,7 @@ export function KnockoutStage({ event, stage, duels, games, roundId, oddsNote, s
         // Lichess can list a fourth game after the match is won: nobody plays it.
         const playing = m.winner === null ? m.games.find(g => g.result === null) : undefined;
         const face = (s: StageSide, id: 1 | 2): FaceOffSide => ({
-          id, name: s.short, role: s.role, isChampion: s === champion, rating: s.rating, flag: s.flag, portrait: { ...s.portrait, cutout: true },
+          id, name: s.short, role: s.role, isChampion: false, rating: s.rating, flag: s.flag, portrait: { ...s.portrait, cutout: true },
         });
         const done = m.games.filter(g => g.result !== null).length;
         return (

@@ -7,7 +7,7 @@ import { syncAll } from '@/lib/wrb/sync';
 export const maxDuration = 300;
 
 /**
- * Every 3 minutes on the closing day of the World Rapid and Blitz Championships (vercel.json): see lib/wrb/sync.ts.
+ * Ran every 3 minutes on the closing day of the 2026 World Rapid and Blitz Championships; no longer scheduled. See lib/wrb/sync.ts.
  * It does nothing once both blitz champions are known, or after SYNC_ENDS_AT. Vercel Cron sends CRON_SECRET as a bearer
  * token; without the secret in the environment only a development server answers.
  */
