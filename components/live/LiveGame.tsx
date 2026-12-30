@@ -163,12 +163,14 @@ interface GameViewProps {
   gameId?: string;
   /** Over the names: "Round 14, board 1". */
   label?: string;
+  /** The page of a player, by FIDE ID. */
+  playerHref?: (fideId: number) => string;
   /** Between the game and its charts: the other boards. */
   children?: ReactNode;
 }
 
 /** One broadcast game: board, clocks, moves, evaluation and complexity. */
-export function GameView({ round, gameId, label, children }: GameViewProps) {
+export function GameView({ round, gameId, label, playerHref, children }: GameViewProps) {
   const isMatch = round.gameNo > 0;
   const [feed] = useState(() => new BroadcastFeed({
     roundId: round.id,
@@ -238,7 +240,8 @@ export function GameView({ round, gameId, label, children }: GameViewProps) {
   };
   const nameLine = (c: Color) => {
     const k = clockOf(c);
-    return <PlayerClock name={sides[c].name} rating={sides[c].rating} tone={sides[c].tone} clock={k.value === null ? null : fmtClock(k.value)} running={k.running} />;
+    const id = Number(game.headers[c === 'w' ? 'WhiteFideId' : 'BlackFideId']);
+    return <PlayerClock name={sides[c].name} href={id && playerHref ? playerHref(id) : undefined} rating={sides[c].rating} tone={sides[c].tone} clock={k.value === null ? null : fmtClock(k.value)} running={k.running} />;
   };
 
   const opening = game.headers.Opening && game.headers.Opening !== '?' ? game.headers.Opening : null;

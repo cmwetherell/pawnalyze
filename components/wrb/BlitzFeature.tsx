@@ -2,6 +2,7 @@ import { HeroEnter } from '@/components/layout/HeroEnter';
 import { Section } from '@/components/layout/Section';
 import { Button } from '@/components/ui/Button';
 import { Heading } from '@/components/ui/Heading';
+import { HeadingLink } from '@/components/ui/HeadingLink';
 import { LiveDot } from '@/components/ui/LiveDot';
 import { LocalTime } from '@/components/ui/LocalTime';
 import { VENUE, WRB_EVENTS, printName, roundLabel } from '@/lib/wrb/config';
@@ -34,10 +35,10 @@ export async function BlitzFeature() {
     <Section layout="plain" rule={false} label={cfg.title}>
       <HeroEnter>
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-line pt-4">
-          <Heading level={2} style="h3">{cfg.title}, {VENUE}</Heading>
+          <HeadingLink href={cfg.href}><Heading level={2} style="h3">{cfg.title}, {VENUE}</Heading></HeadingLink>
           {status && <div className="type-small text-ink-2">{status}</div>}
         </div>
-        {ids.length > 0 && <ContendersRow ids={ids} odds={now} table={table} byId={byId} winnerId={winnerId} />}
+        {ids.length > 0 && <ContendersRow event={EVENT} ids={ids} odds={now} table={table} byId={byId} winnerId={winnerId} />}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
           {!winner && seq !== null && <p className="type-small text-ink-3">Title chances from {N_SIMS.toLocaleString('en-US')} simulations. {seqLabel(seq)}.</p>}
           <div className="flex flex-wrap gap-3 max-sm:w-full [&>*]:grow sm:[&>*]:grow-0">

@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Flag } from '@/components/ui/Flag';
 import { TextLink } from '@/components/ui/TextLink';
 import { medalTone, seriesTone } from '@/lib/theme/tones';
-import { WRB_EVENTS, familyName, formatPoints, printName } from '@/lib/wrb/config';
+import { WRB_EVENTS, familyName, formatPoints, playerHref, printName } from '@/lib/wrb/config';
 import { WRB_PHOTOS } from '@/lib/wrb/photos';
 import { lastCompleteRound } from '@/lib/wrb/progress';
 import { getWrbData } from '@/lib/wrb/queries';
@@ -64,7 +64,7 @@ export async function RapidPage({ event }: { event: WrbEvent }) {
         <PortraitRow
           label="Medalists" credit={<WrbPhotoLine ids={medalists.map(m => m.fideId)} />}
           places={medalists.map((s, i) => ({
-            key: s.fideId, medal: (i + 1) as 1 | 2 | 3, tone: medalTone((i + 1) as 1 | 2 | 3), name: name(s.player), flag: s.player.fed, portrait: WRB_PHOTOS[s.fideId],
+            key: s.fideId, href: playerHref(event, s.fideId), medal: (i + 1) as 1 | 2 | 3, tone: medalTone((i + 1) as 1 | 2 | 3), name: name(s.player), flag: s.player.fed, portrait: WRB_PHOTOS[s.fideId],
             stats: [
               { label: 'Points', value: formatPoints(s.points) },
               ...(s.player.performance ? [{ label: 'Performance', value: s.player.performance }] : []),
@@ -74,13 +74,13 @@ export async function RapidPage({ event }: { event: WrbEvent }) {
         />
       </Section>
       {complete && <Race table={table} />}
-      {complete && <LastRound games={games} byId={byId} round={cfg.rounds} />}
-      {complete && <Upsets games={games} byId={byId} />}
+      {complete && <LastRound event={event} games={games} byId={byId} round={cfg.rounds} />}
+      {complete && <Upsets event={event} games={games} byId={byId} />}
       <Section
         id="standings" title="Final standings" layout="wide" finding="Level on points, Buchholz Cut 1 decides: the points of a player’s opponents, without the lowest."
         note={<>Ranks and tiebreaks from <TextLink href={cfg.chessResults}>chess-results</TextLink>. Games and performance ratings from the <TextLink href={`https://lichess.org/broadcast/-/${cfg.tours[0].id}`}>Lichess broadcast</TextLink>.</>}
       >
-        <StandingsTable rows={table} label="Final standings" first={25} medals />
+        <StandingsTable event={event} rows={table} label="Final standings" first={25} medals />
       </Section>
       <WrbPhotoCredits ids={medalists.map(m => m.fideId)} />
     </Page>
@@ -125,28 +125,28 @@ function Race({ table }: { table: Standing[] }) {
   );
 }
 
-function sides(g: WrbGame, byId: Map<number, WrbPlayer>): [MatchSide, MatchSide] {
+function sides(event: WrbEvent, g: WrbGame, byId: Map<number, WrbPlayer>): [MatchSide, MatchSide] {
   const w = whitePoints(g.result ?? '1/2-1/2');
   const side = (id: number | null, fallback: string, points: number): MatchSide => {
     const p = id === null ? undefined : byId.get(id);
-    return { name: p ? name(p) : fallback, meta: p ? String(p.rating) : undefined, lead: p && <Flag code={p.fed} decorative />, emphasis: points === 1, muted: points === 0 };
+    return { name: p ? name(p) : fallback, href: p && playerHref(event, p.fideId), meta: p ? String(p.rating) : undefined, lead: p && <Flag code={p.fed} decorative />, emphasis: points === 1, muted: points === 0 };
   };
   return [side(g.whiteId, g.whiteName, w), side(g.blackId, g.blackName, 1 - w)];
 }
 const RESULT = { '1-0': '1–0', '0-1': '0–1', '1/2-1/2': '½–½' } as const;
 
-function GameList({ games, byId, status }: { games: WrbGame[]; byId: Map<number, WrbPlayer>; status?: (g: WrbGame) => string }) {
+function GameList({ event, games, byId, status }: { event: WrbEvent; games: WrbGame[]; byId: Map<number, WrbPlayer>; status?: (g: WrbGame) => string }) {
   return (
     <div className="border-t border-line md:grid md:grid-cols-2 md:gap-x-12">
       {games.map(g => {
-        const [home, away] = sides(g, byId);
+        const [home, away] = sides(event, g, byId);
         return <MatchRow key={g.gameId} home={home} away={away} result={g.result && RESULT[g.result]} status={status?.(g)} />;
       })}
     </div>
   );
 }
 
-function LastRound({ games, byId, round }: { games: WrbGame[]; byId: Map<number, WrbPlayer>; round: number }) {
+function LastRound({ event, games, byId, round }: { event: WrbEvent; games: WrbGame[]; byId: Map<number, WrbPlayer>; round: number }) {
   // Lichess splits the open section over two broadcasts; the board of the leaders is the first of the smaller one.
   const own = games.filter(g => g.number === round);
   const size = new Map<string, number>();
@@ -155,12 +155,12 @@ function LastRound({ games, byId, round }: { games: WrbGame[]; byId: Map<number,
   const decided = top.filter(g => g.result !== '1/2-1/2').length;
   return (
     <Section id="last-round" title="The last round" finding={`${decided} of the ${top.length} top games had a winner. White is on the left.`}>
-      <GameList games={top} byId={byId} />
+      <GameList event={event} games={top} byId={byId} />
     </Section>
   );
 }
 
-function Upsets({ games, byId }: { games: WrbGame[]; byId: Map<number, WrbPlayer> }) {
+function Upsets({ event, games, byId }: { event: WrbEvent; games: WrbGame[]; byId: Map<number, WrbPlayer> }) {
   const gap = (g: WrbGame) => {
     const [w, b] = [g.whiteId, g.blackId].map(id => (id === null ? undefined : byId.get(id)));
     if (!w || !b || !g.result || g.result === '1/2-1/2') return 0;
@@ -172,7 +172,7 @@ function Upsets({ games, byId }: { games: WrbGame[]; byId: Map<number, WrbPlayer
   const [w, l] = (g.result === '1-0' ? [g.whiteId, g.blackId] : [g.blackId, g.whiteId]).map(id => byId.get(id as number) as WrbPlayer);
   return (
     <Section id="upsets" title="Biggest upsets" finding={`${name(w)} beat ${name(l)} in round ${g.number}, from ${gap(g)} rating points below.`}>
-      <GameList games={top} byId={byId} status={x => `Round ${x.number}, ${gap(x)} points apart`} />
+      <GameList event={event} games={top} byId={byId} status={x => `Round ${x.number}, ${gap(x)} points apart`} />
     </Section>
   );
 }
