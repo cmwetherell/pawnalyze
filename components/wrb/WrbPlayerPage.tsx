@@ -117,7 +117,7 @@ export async function WrbPlayerPage({ event, params }: { event: WrbEvent; params
               value: <span className="inline-flex items-center gap-3">{ordinal(standing.rank)}{medal && <Medal rank={medal} size={28} />}</span>,
               sub: `of ${table.length}, ${done === cfg.rounds ? 'final' : `after round ${done} of ${cfg.rounds}`}`,
             },
-            { key: 'points', label: 'Points', size: 'lg', value: formatPoints(standing.points) || '0', sub: `${w}W ${d}D ${l}L${blitz && entries.length > cfg.rounds ? ', knockout included' : ''}` },
+            { key: 'points', label: 'Points', size: 'lg', value: formatPoints(standing.points) || '0', sub: [[1, 'W'], [0.5, 'D'], [0, 'L']].map(([v, letter]) => `${standing.form.filter(f => f === v).length}${letter}`).join(' ') },
             {
               key: 'performance', label: 'Performance', hint: 'Performance rating, from Lichess', size: 'lg', value: player.performance ?? '–',
               delta: player.performance !== null && player.rating > 0 && <Delta value={player.performance} base={player.rating} unit="plain" />,
