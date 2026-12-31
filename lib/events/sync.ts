@@ -22,6 +22,8 @@ const MODEL_VERSION = 1;
 const DAY = 86_400_000;
 /** How far ahead a broadcast is looked at: Lichess has the field a few days before the start at best. */
 const AHEAD = 21 * DAY;
+/** An event is looked at for this long after its end, for late corrections; then its page stays as it is. */
+export const SETTLES = 3 * DAY;
 /** Broadcasts whose field is known and not elite, so that nobody asks for them twice a day. */
 const PASSED_OVER = 'passed-over';
 
@@ -71,7 +73,7 @@ export async function discover(deps: SyncDeps): Promise<EventReport[]> {
   const listed = await source.tours();
   const tours = new Map<string, Tour>(listed.filter(t => isCandidate(t) && (t.dates?.[0] ?? 0) < now + AHEAD && (t.dates?.at(-1) ?? 0) > now - 2 * DAY).map(t => [t.id, t]));
   // Everything that still has something to say, listed or not.
-  for (const e of known) if (e.config.tourId && !tours.has(e.config.tourId) && Date.parse(e.config.endsAt) > now - 3 * DAY) tours.set(e.config.tourId, { id: e.config.tourId, name: '' });
+  for (const e of known) if (e.config.tourId && !tours.has(e.config.tourId) && Date.parse(e.config.endsAt) > now - SETTLES) tours.set(e.config.tourId, { id: e.config.tourId, name: '' });
   const passed = new Set((await store.meta(PASSED_OVER))?.split(' ').filter(id => tours.has(id)));
   for (const [id, listedAs] of tours) {
     if (passed.has(id)) continue;

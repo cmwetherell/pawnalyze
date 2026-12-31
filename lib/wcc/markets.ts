@@ -79,7 +79,7 @@ async function settle<T>(label: string, p: Promise<T>): Promise<T | null> {
  * Cached for minutes; returns null when both sources fail so the card can degrade gracefully.
  */
 export async function getLiveMarkets(): Promise<LiveMarkets | null> {
-  'use cache';
+  'use cache'; // drift-ok: prices from outside, not the database
   // Short expiry (< 5 min) keeps this out of the prerendered shell: the page stays static and the
   // market card streams in at request time inside its <Suspense> boundary.
   cacheLife({ stale: 60, revalidate: 60, expire: 180 });

@@ -26,6 +26,7 @@ One Vercel cron (`vercel.json`) calls `/api/cron/events` every 3 minutes, all ye
 | Twice a day | Looks at Lichess's broadcasts for new events up to 21 days ahead, and refreshes fields and pairings. It looks again 45 minutes after the start of an event whose field was still unknown. |
 | Classical round on | Reads it every 6 minutes. |
 | Rapid or blitz round on | Reads it every 3 minutes. |
+| Three days after the end | Looks no more. The page stays in the shared cache; see [CACHING.md](CACHING.md). |
 
 A forecast is made again only when a result, a rating or the field changed: 10,000 simulations for a round-robin or a match,
 2,500 for a Swiss. The moves on the boards come from Lichess straight to the browser. The home page shows an event from 5 days before
@@ -53,6 +54,7 @@ results. `todo` is work for a person.
 - **Cut-out photos**: the pages find a free photo by themselves (FIDE ID, Wikidata, Commons) for everyone in a field of up to 20,
   and for the first ten and the strongest of a bigger one. Photos stay in `elite_photos`, so the next event has them. The health
   report names those near the top without a cut-out; for one run `scripts/events/cutout.py` and add the credit to `lib/wrb/photos.ts`.
+- **A result was corrected later than three days after the end**: change the stored event, then open `/revalidate?event=<its address>`.
 - **A new format**: extend `classify` and the simulation, and record a past event of that format as a test.
 
 ## Tests

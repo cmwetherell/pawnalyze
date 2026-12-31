@@ -21,6 +21,7 @@ const RULES = [
   { id: 'emoji-glyph', re: /[\u{1F300}-\u{1FAFF}]|[⏮⏭◀▶⇅]/u, msg: 'use <Icon>' },
   { id: 'british', re: /\b(?!by_colour\b)\w*(?:colour|favour|behaviour|neighbour|honour|labour|catalogue|licence|cancelled|cancelling|normalis|organis|recognis|optimis(?!t)|minimis|maximis|visualis|summaris|emphasis(?=[ei][dns])|defence|grey)\w*|\bcentre[ds]?\b|\b(?:un)?labelled\b(?!by)|\b\d{1,2} (?:Jan(?:uary)?|Feb(?:ruary)?|Mar|Apr(?:il)?|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b|en-GB/i, msg: 'American English: spelling, and dates as Nov 22' },
   { id: 'inline-color', re: /style=\{\{[^}]*\b(?:color|background(?:Color)?|borderColor|fill|stroke|boxShadow)\s*:/, skip: UI, msg: 'color belongs in a class or a tone prop' },
+  { id: 'own-cache', re: /^\s*['"]use cache['"]/, skip: /^(?!lib\/)|^lib\/og\/|ogImage\.tsx$/, msg: "data from the database goes in the shared cache, 'use cache: remote' (docs/CACHING.md)" },
 ];
 const n = {}; let bad = 0;
 for (const f of files) {

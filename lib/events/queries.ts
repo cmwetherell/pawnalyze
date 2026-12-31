@@ -1,8 +1,10 @@
 import { cacheLife, cacheTag } from 'next/cache';
 
+import { fromDb } from '@/lib/fromDb';
 import type { WrbData } from '@/lib/wrb/queries';
 import type { OddsPoint } from '@/lib/wrb/types';
 import { problemsOf, type Problem } from './checks';
+import { isSlug } from './eligibility';
 import { progressOf } from './progress';
 import { windowsOf, type Window } from './schedule';
 import { neonStore } from './store';
@@ -20,9 +22,9 @@ export const eventHref = (slug: string) => `/simulations/${slug}`;
 
 const isMissingRelation = (err: unknown) => (err as { code?: string } | null)?.code === '42P01';
 /** Before the first pass there are no tables, and so no events. */
-async function orEmpty<T>(read: () => Promise<T>, empty: T): Promise<T> {
+async function orEmpty<T>(what: string, read: () => Promise<T>, empty: T): Promise<T> {
   try {
-    return await read();
+    return await fromDb(what, read);
   } catch (err) {
     if (isMissingRelation(err)) return empty;
     console.error('[events] read failed:', err instanceof Error ? err.stack : JSON.stringify(err));
@@ -34,10 +36,18 @@ export interface EventData { record: EventRecord; forecasts: EventForecast[] }
 
 /** One event with all its forecasts; null when it has no page. */
 export async function getEvent(slug: string): Promise<EventData | null> {
-  'use cache';
+  return isSlug(slug) ? readEvent(slug) : null;
+}
+
+/**
+ * Shared by all servers. Only the event's own tag: a round of one event must not send every finished event back to the
+ * database, so once an event is over nothing refreshes it but a correction.
+ */
+async function readEvent(slug: string): Promise<EventData | null> {
+  'use cache: remote';
   cacheLife('max');
-  cacheTag(EVENTS_TAG, eventTag(slug));
-  return orEmpty(async () => {
+  cacheTag(eventTag(slug));
+  return orEmpty(`event ${slug}`, async () => {
     const record = await neonStore.get(slug);
     return record?.state === 'published' ? { record, forecasts: await neonStore.forecasts(slug) } : null;
   }, null);
@@ -55,10 +65,10 @@ export interface EventSummary {
 
 /** Every published event, newest first: for the lists of the site. */
 export async function getEvents(): Promise<EventSummary[]> {
-  'use cache';
+  'use cache: remote';
   cacheLife('max');
   cacheTag(EVENTS_TAG);
-  return orEmpty(async () => {
+  return orEmpty('list of events', async () => {
     const records = (await neonStore.list()).filter(r => r.state === 'published');
     const out = await Promise.all(records.map(async (record): Promise<EventSummary> => {
       const { config: c, players, rounds } = record;
@@ -92,7 +102,7 @@ export function pickFeatured(events: EventSummary[], now: number): EventSummary 
 
 /** Looked at again every hour, and whenever an event changes. */
 export async function getFeatured(): Promise<EventData | null> {
-  'use cache';
+  'use cache'; // drift-ok: reads the shared entries below, not the database
   cacheLife('hours');
   cacheTag(EVENTS_TAG);
   const event = pickFeatured(await getEvents(), Date.now());
@@ -107,7 +117,7 @@ export async function getSchedule(): Promise<{ windows: Window[]; lookAt: number
   'use cache: remote';
   cacheLife('days');
   cacheTag(SCHEDULE_TAG);
-  return orEmpty(async () => {
+  return orEmpty('event schedule', async () => {
     const [records, at] = await Promise.all([neonStore.list(), neonStore.meta(NEXT_LOOK)]);
     return { windows: records.filter(r => r.state === 'published' && r.config.tourId && !progressOf(r).over).flatMap(r => windowsOf(r.config.slug, r.config.clock, r.rounds)), lookAt: Number(at) || 0 };
   }, { windows: [], lookAt: 0 });
@@ -116,7 +126,7 @@ export async function getSchedule(): Promise<{ windows: Window[]; lookAt: number
 export interface HealthRow { slug: string; name: string; state: EventState; startsAt: string; endsAt: string; round: string; syncedAt: string | null; tour: string | null; problems: Problem[] }
 
 export async function getHealth(now: number): Promise<{ discoveredAt: string | null; events: HealthRow[] }> {
-  return orEmpty(async () => {
+  return orEmpty('event health', async () => {
     const [records, at] = await Promise.all([neonStore.list(), neonStore.meta(DISCOVERED)]);
     const events = await Promise.all(records.map(async (r): Promise<HealthRow> => ({
       slug: r.config.slug, name: r.config.name, state: r.state, startsAt: r.config.startsAt, endsAt: r.config.endsAt, round: `${progressOf(r).done} of ${r.config.rounds}`,

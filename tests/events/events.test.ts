@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { problemsOf } from '@/lib/events/checks';
-import { classify, eventName, isCandidate, isElite, isMatch, slugOf } from '@/lib/events/eligibility';
+import { classify, eventName, isCandidate, isElite, isMatch, isSlug, slugOf } from '@/lib/events/eligibility';
 import { photoOf } from '@/lib/events/photos';
 import { latestForecast, progressOf } from '@/lib/events/progress';
 import { dueNow, windowsOf } from '@/lib/events/schedule';
@@ -43,6 +43,9 @@ test('names, formats and rounds', () => {
   assert.equal(eventName('Tata Steel Chess 2027 | Masters'), 'Tata Steel Chess Masters 2027');
   assert.equal(eventName('FIDE Grand Swiss 2027 | Open'), 'Grand Swiss 2027');
   assert.equal(slugOf('Women’s Grand Swiss 2027'), 'womens-grand-swiss-2027');
+  for (const a of ANNOUNCED) assert.ok(isSlug(a.config.slug));
+  assert.ok(isSlug(slugOf('Women’s Grand Swiss 2027')) && isSlug(slugOf(`${'Long name '.repeat(12)}2027`)));
+  assert.ok(!isSlug('wp-login.php') && !isSlug('chess-olympiad'));
   const rr = classify(tour('Tata Steel India Rapid & Blitz 2027 | Blitz Women', '10-player double round-robin', { fideTC: 'blitz' }), { rounds: 18, players: 10 });
   assert.deepEqual([rr.state, rr.config.rounds, rr.config.cycles, rr.config.section, rr.config.clock], ['published', 18, 2, 'women', 'blitz']);
   assert.equal(classify(tour('FIDE World Cup 2027', 'Knockout'), { rounds: 8, players: 206 }).state, 'needs-work');

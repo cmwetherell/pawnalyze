@@ -6,7 +6,7 @@ import { DISCOVERED, EVENTS_TAG, NEXT_LOOK, SCHEDULE_TAG, eventTag, getSchedule 
 import { dueNow } from '@/lib/events/schedule';
 import { lichessSource, patient } from '@/lib/events/source';
 import { ensureTables, neonStore } from '@/lib/events/store';
-import { discover, nextLook, syncEvents, type EventReport, type SyncDeps } from '@/lib/events/sync';
+import { SETTLES, discover, nextLook, syncEvents, type EventReport, type SyncDeps } from '@/lib/events/sync';
 
 export const maxDuration = 300;
 
@@ -48,6 +48,8 @@ export async function GET(req: NextRequest) {
         // Lichess refused: what is stored so far is shown, and the look is made again in an hour, not in three minutes.
         console.warn('[events] discovery cut short:', err instanceof Error ? err.message : err);
         await neonStore.putMeta(NEXT_LOOK, String(now + 3_600_000));
+        // Which events it had written is not known: all that `discover` looks at. Finished ones stay as they are.
+        for (const e of await neonStore.list()) if (Date.parse(e.config.endsAt) > now - SETTLES) revalidateTag(eventTag(e.config.slug), { expire: 0 });
         revalidateTag(EVENTS_TAG, { expire: 0 });
         revalidateTag(SCHEDULE_TAG, { expire: 0 });
         return NextResponse.json({ error: 'discovery cut short' }, { status: 502 });
