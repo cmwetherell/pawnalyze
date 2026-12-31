@@ -1,3 +1,4 @@
+import { EventRow as EliteRow } from '@/components/events/EventRows';
 import { Section } from '@/components/layout/Section';
 import { Flag } from '@/components/ui/Flag';
 import { FlagStack } from '@/components/ui/FlagStack';
@@ -5,10 +6,11 @@ import { Heading } from '@/components/ui/Heading';
 import { Medal } from '@/components/ui/Medal';
 import { Row, Rows } from '@/components/ui/Rows';
 import { Tag } from '@/components/ui/Tag';
+import { getEvents } from '@/lib/events/queries';
 import { N_ROUNDS, OLYMPIAD_EVENTS, eventHref } from '@/lib/olympiad/config';
 import { getOlympiadResult } from '@/lib/olympiad/result';
 import type { OlympiadEvent } from '@/lib/olympiad/types';
-import { TOURNAMENT_YEARS, type Tournament } from '@/lib/tournaments';
+import { TOURNAMENT_YEARS, type Tournament, type TournamentYear } from '@/lib/tournaments';
 import { BLITZ_EVENTS, WRB_EVENTS, printName } from '@/lib/wrb/config';
 import { champion, lastCompleteRound, latestOdds } from '@/lib/wrb/progress';
 import { getWrbData } from '@/lib/wrb/queries';
@@ -73,14 +75,19 @@ async function BlitzRow({ event }: { event: WrbEvent }) {
   );
 }
 
-export function PastTournaments() {
+export async function PastTournaments() {
+  const elite = await getEvents();
+  const yearOf = (iso: string) => new Date(iso).getUTCFullYear();
+  const known = new Set(TOURNAMENT_YEARS.map(y => y.year));
+  const years: TournamentYear[] = [...new Set(elite.map(e => yearOf(e.startsAt)))].filter(y => !known.has(y)).map(year => ({ year, olympiads: [], events: [] }));
   return (
     <Section title="Tournaments">
       <div className="flex flex-col gap-12">
-        {TOURNAMENT_YEARS.map(y => (
+        {[...years, ...TOURNAMENT_YEARS].sort((a, b) => b.year - a.year).map(y => (
           <div key={y.year}>
             <Heading level={3} style="h3" className="mb-4">{y.year}</Heading>
             <Rows label={`Tournaments of ${y.year}`}>
+              {elite.filter(e => yearOf(e.startsAt) === y.year).map(e => <EliteRow key={e.slug} event={e} />)}
               {y.year === 2026 && BLITZ_EVENTS.map(e => <BlitzRow key={e} event={e} />)}
               {y.olympiads.map(o => <OlympiadRow key={o} event={o} />)}
               {y.events.map(e => <EventRow key={e.href} event={e} />)}

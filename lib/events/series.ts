@@ -1,0 +1,60 @@
+/**
+ * What the site knows about the elite events beforehand. The rule in ./eligibility finds events by their field; this file
+ * adds what a broadcast does not say: events that always count, places at stake, formats that need new work, and fields
+ * announced before Lichess lists the event. The recurring check adds to it; see docs/EVENTS.md.
+ */
+import type { EventConfig } from './types';
+
+export interface Series {
+  match: RegExp;
+  /** Counts whatever the ratings. */
+  always?: boolean;
+  spots?: EventConfig['spots'];
+  playoff?: boolean;
+  /** Elite, but not to be published by itself, and why. */
+  needsWork?: string;
+}
+
+const CANDIDATES = { n: 2, label: 'a place in the Candidates' };
+
+export const SERIES: Series[] = [
+  { match: /\bgrand swiss\b/i, always: true, spots: CANDIDATES, playoff: false },
+  { match: /\bcandidates\b/i, always: true, playoff: true },
+  { match: /\bwomen'?s? grand prix\b/i, always: true, playoff: false },
+  { match: /\bworld (rapid|blitz)\b|\bworld rapid (&|and) blitz\b/i, always: true, needsWork: 'a Swiss with a knockout, see lib/wrb' },
+  { match: /\b(world cup|world championship)\b/i, always: true, needsWork: 'a knockout or a match' },
+  { match: /\bnorway chess\b/i, always: true, needsWork: 'its own scoring, with an armageddon game after each draw' },
+  { match: /\b(grand chess tour|gct|saint louis rapid|st\.? louis rapid|super rapid)\b.*\b(rapid|blitz)\b/i, needsWork: 'rapid and blitz add up to one table' },
+];
+
+/** An event with a field that was announced before its broadcast was listed. */
+export interface Announced {
+  config: Omit<EventConfig, 'tourId' | 'winner'>;
+  /** The name of its broadcast on Lichess, once there is one. */
+  tour: RegExp;
+  field: { fideId: number; name: string; fed: string; rating: number }[];
+}
+
+const player = (fideId: number, name: string, fed: string, rating: number) => ({ fideId, name, fed, rating });
+
+export const ANNOUNCED: Announced[] = [
+  {
+    tour: /^Tata Steel Chess 2027\s*\|\s*Masters$/i,
+    config: {
+      slug: 'tata-steel-masters-2027', name: 'Tata Steel Masters 2027', section: 'open', kind: 'round-robin', cycles: 1, rounds: 13, clock: 'classical',
+      timeControl: '120 minutes for 40 moves, then 30 minutes plus 30 seconds a move', location: 'Wijk aan Zee, Netherlands', website: 'https://tatasteelchess.com',
+      startsAt: '2027-01-16T13:00:00.000Z', endsAt: '2027-01-31T17:00:00.000Z', spots: null, playoff: true,
+    },
+    // chessbase.com, "Tata Steel Chess 2027 lineup", read 2026-12-31; FIDE IDs from Lichess.
+    field: [
+      player(5202213, 'So, Wesley', 'USA', 2757), player(24116068, 'Giri, Anish', 'NED', 2756), player(14204118, 'Abdusattorov, Nodirbek', 'UZB', 2751),
+      player(12940690, 'Keymer, Vincent', 'GER', 2750), player(35009192, 'Erigaisi Arjun', 'IND', 2724), player(1039784, 'Van Foreest, Jorden', 'NED', 2722),
+      player(13300474, 'Aronian, Levon', 'USA', 2720), player(12521213, 'Tabatabaei, M. Amin', 'IRI', 2720), player(44599790, 'Erdogmus, Yagiz Kaan', 'TUR', 2719),
+      player(2093596, 'Niemann, Hans Moke', 'USA', 2712), player(25092340, 'Nihal, Sarin', 'IND', 2711), player(12539929, 'Maghsoodloo, Parham', 'IRI', 2705),
+      player(12923044, 'Svane, Frederik', 'GER', 2657), player(30953499, 'Woodward, Andy', 'USA', 2635),
+    ],
+  },
+];
+
+/** What a broadcast cannot say, by slug: the winner of a playoff, or a wrong guess put right. */
+export const OVERRIDES: Record<string, Partial<EventConfig>> = {};

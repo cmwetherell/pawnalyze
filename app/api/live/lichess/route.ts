@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { LICHESS, QUIET_MS } from '@/lib/live/lichess';
 import { lichessAuth } from '@/lib/live/token';
 import { WRB_EVENTS } from '@/lib/wrb/config';
+import { getEvent, getEvents } from '@/lib/events/queries';
 import { getWrbData } from '@/lib/wrb/queries';
 import type { WrbEvent } from '@/lib/wrb/types';
 
@@ -27,9 +28,11 @@ const answer = (path: string, body: string, seconds: number) => new NextResponse
 /** Only the broadcasts this site shows: this is not an open door to Lichess. */
 async function isOurs(path: string): Promise<boolean> {
   const tour = TOUR.exec(path)?.[1];
-  if (tour) return Object.values(WRB_EVENTS).some(e => e.tours.some(t => t.id === tour));
+  const elite = await Promise.all((await getEvents()).map(e => getEvent(e.slug)));
+  if (tour) return Object.values(WRB_EVENTS).some(e => e.tours.some(t => t.id === tour)) || elite.some(e => e?.record.config.tourId === tour);
   const m = ROUND.exec(path);
   if (!m) return false;
+  if (elite.some(e => e?.record.rounds.some(r => r.roundId === (m[1] ?? m[2])))) return true;
   const events = Object.keys(WRB_EVENTS) as WrbEvent[];
   const data = await Promise.all(events.map(getWrbData));
   return data.some(d => d.rounds.some(r => r.roundId === (m[1] ?? m[2])));

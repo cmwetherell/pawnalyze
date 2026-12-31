@@ -13,6 +13,7 @@ module.exports = {
         policies: [{ userAgent: '*', allow: '/', disallow: '/styleguide' }],
         additionalSitemaps: [
         'https://blog.pawnalyze.com/sitemap.xml',
+        'https://www.pawnalyze.com/events-sitemap.xml',
         ],
     },
 

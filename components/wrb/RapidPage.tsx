@@ -80,7 +80,7 @@ export async function RapidPage({ event }: { event: WrbEvent }) {
         id="standings" title="Final standings" layout="wide" finding="Level on points, Buchholz Cut 1 decides: the points of a player’s opponents, without the lowest."
         note={<>Ranks and tiebreaks from <TextLink href={cfg.chessResults}>chess-results</TextLink>. Games and performance ratings from the <TextLink href={`https://lichess.org/broadcast/-/${cfg.tours[0].id}`}>Lichess broadcast</TextLink>.</>}
       >
-        <StandingsTable event={event} rows={table} label="Final standings" first={25} medals />
+        <StandingsTable base={cfg.href} rows={table} label="Final standings" first={25} medals />
       </Section>
       <WrbPhotoCredits ids={medalists.map(m => m.fideId)} />
     </Page>

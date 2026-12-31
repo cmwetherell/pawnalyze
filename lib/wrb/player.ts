@@ -1,8 +1,8 @@
-import { playerHref, printName } from './config';
+import { printName } from './config';
 import { lastCompleteRound } from './progress';
 import type { WrbData } from './queries';
 import { standings, whitePoints, type Standing } from './standings';
-import type { OddsPoint, WrbEvent, WrbGame, WrbPlayer } from './types';
+import type { OddsPoint, WrbGame, WrbPlayer } from './types';
 
 export const RESULT_WORDS = {
   1: { word: 'Win', letter: 'W', tone: 'win' },
@@ -40,13 +40,14 @@ export interface WrbPlayerView {
   avgOpponent: number | null;
 }
 
-export function playerView(event: WrbEvent, { players, rounds, games, odds }: WrbData, fideId: number): WrbPlayerView | null {
+/** `base` is the address of the event; `tableAt` the table after a round, where it is not the one of ./standings. */
+export function playerView(base: string, { players, rounds, games, odds }: WrbData, fideId: number, tableAt = (through: number) => standings(players, games, through)): WrbPlayerView | null {
   const player = players.find(p => p.fideId === fideId);
   if (!player) return null;
   const byId = new Map(players.map(p => [p.fideId, p]));
   const live = new Set(rounds.filter(r => r.status === 'live').map(r => r.roundId));
   const done = lastCompleteRound(rounds, games);
-  const table = standings(players, games, done);
+  const table = tableAt(done);
   const standing = table.find(s => s.fideId === fideId) as Standing;
 
   const own = games.filter(g => g.whiteId === fideId || g.blackId === fideId);
@@ -58,7 +59,7 @@ export function playerView(event: WrbEvent, { players, rounds, games, odds }: Wr
     return {
       path: `${g.roundId}/${g.gameId}`, color: white ? 'white' : 'black',
       oppName: opp ? printName(opp.name, opp.fed) : printName(white ? g.blackName : g.whiteName), oppRating: opp?.rating || null, oppFed: opp?.fed ?? null,
-      oppHref: opp ? playerHref(event, opp.fideId) : null,
+      oppHref: opp ? `${base}/players/${opp.fideId}` : null,
       score: w === null ? null : (white ? w : 1 - w) as 0 | 0.5 | 1, result: g.result, live: live.has(g.roundId),
     };
   };
@@ -77,7 +78,7 @@ export function playerView(event: WrbEvent, { players, rounds, games, odds }: Wr
   }
 
   const progress = Array.from({ length: done }, (_, i) => {
-    const t = i + 1 === done ? table : standings(players, games, i + 1);
+    const t = i + 1 === done ? table : tableAt(i + 1);
     const me = t.find(s => s.fideId === fideId) as Standing;
     return { points: me.points, rank: me.rank, lead: Math.max(...t.map(s => s.points)) };
   });

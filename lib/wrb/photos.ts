@@ -1,8 +1,8 @@
 /**
- * Portraits of the leading players of the World Rapid and Blitz 2026, by FIDE ID.
+ * Cut-out portraits, by FIDE ID: the leading players of the World Rapid and Blitz 2026 and favorites of the elite events.
  *
  * Every image comes from Wikimedia Commons under CC BY or CC BY-SA. Authors and licenses were read from the Commons file
- * pages on 2026-12-30. The files in /public are cut-outs of the originals; adaptations of CC BY-SA works are shared under
+ * pages when each was added. The files in /public are cut-outs of the originals; adaptations of CC BY-SA works are shared under
  * the license of the original. Show a credit for each one on the page: WrbPhotoCredits lists them.
  */
 import type { PhotoCredit } from '@/lib/wcc/photos';
@@ -45,4 +45,8 @@ export const WRB_PHOTOS: Record<number, PhotoCredit> = {
   5091756: cutout('vaishali', 'Vaishali Rameshbabu FIDE Women’s World Rapid Championships 2026.jpg', 'Vaishali Rameshbabu at the Women’s World Rapid Championship 2026', BOBURSHOKH),
   8603642: cutout('tan', 'TanZhongyi23.jpg', 'Tan Zhongyi at the board in 2023', STEFAN),
   8608059: cutout('zhu', 'Zhu Jiner at the 46th FIDE Chess Olympiad.jpg', 'Zhu Jiner at the 2026 Chess Olympiad', ZHAO),
+  5202213: cutout('so', 'Wesley So in 2023.jpg', 'Wesley So at the board in 2023', PEETERS),
+  24116068: cutout('giri', 'Anish Giri in 2025.jpg', 'Anish Giri at the board in 2025', PEETERS),
+  14204118: cutout('abdusattorov', 'AbduTata2025 (cropped).jpg', 'Nodirbek Abdusattorov at the Tata Steel Masters 2025', PEETERS),
+  12940690: cutout('keymer', 'Vincent Keymer in 2025.jpg', 'Vincent Keymer at the board in 2025', PEETERS),
 };
