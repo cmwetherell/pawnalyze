@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 import { Section } from '@/components/layout/Section';
 import { Avatar } from '@/components/ui/Avatar';
 import { AvatarStack } from '@/components/ui/AvatarStack';
@@ -42,7 +44,7 @@ export function WordSpecimens() {
       </Specimen>
       <Specimen name="Prose" from="ui/Prose">
         <Prose>
-          <p>Each game&rsquo;s win, draw and loss chances come from Pawnalyze&rsquo;s machine-learned game model, the same one behind the <a href="/simulations/chess-olympiad-2026">Olympiad forecasts</a>.</p>
+          <p>Each game&rsquo;s win, draw and loss chances come from Pawnalyze&rsquo;s machine-learned game model, the same one behind the <Link href="/simulations/chess-olympiad-2026">Olympiad forecasts</Link>.</p>
           <ul><li>It takes both ratings and who has White.</li><li><strong>Sindarov is 72 points higher</strong> on the November list.</li></ul>
         </Prose>
       </Specimen>

@@ -49,7 +49,7 @@ export async function wrbPlayerParams(event: WrbEvent): Promise<{ fideId: string
 export async function wrbPlayerMetadata(event: WrbEvent, params: Params): Promise<Metadata> {
   const { fideId } = await params;
   const cfg = WRB_EVENTS[event];
-  const view = playerView(event, await getWrbData(event), Number(fideId));
+  const view = playerView(cfg.href, await getWrbData(event), Number(fideId));
   if (!view) return { title: `Player not found | ${cfg.title} | Pawnalyze` };
   const name = `${view.player.title ? `${view.player.title} ` : ''}${nameOf(view.player)}`;
   return pageMeta(`${name} · ${cfg.title}`, `${name} at the ${cfg.title}: ${formatPoints(view.standing.points)} points after round ${view.done}, ${ordinal(view.standing.rank)} of ${view.table.length}. Every game with replay.`, { path: playerHref(event, view.player.fideId), image: 'site' });
@@ -60,7 +60,7 @@ export async function WrbPlayerPage({ event, params }: { event: WrbEvent; params
   const { fideId } = await params;
   const cfg = WRB_EVENTS[event];
   const data = await getWrbData(event);
-  const view = playerView(event, data, Number(fideId));
+  const view = playerView(cfg.href, data, Number(fideId));
   if (!view) notFound();
   const { player, standing, done, table, entries, odds, avgOpponent } = view;
   const name = nameOf(player);
@@ -142,7 +142,7 @@ export async function WrbPlayerPage({ event, params }: { event: WrbEvent; params
           <WrbPlayerGames me={{ name, rating: player.rating }} entries={entries} />
         </Part>
         <div className="flex flex-col gap-12">
-          <Progress view={view} name={name} />
+          <PlayerProgress view={view} name={name} />
           <Part rule="always" id="standings" title={done === cfg.rounds ? 'In the final table' : `In the table after round ${done}`}>
             <Rows label="Places around this player">
               {near.map(s => (
@@ -160,7 +160,7 @@ export async function WrbPlayerPage({ event, params }: { event: WrbEvent; params
   );
 }
 
-function FormLine({ view }: { view: WrbPlayerView }) {
+export function FormLine({ view }: { view: WrbPlayerView }) {
   return (
     <Pips
       kind="form" size={20} ariaLabel="Results by round"
@@ -175,7 +175,7 @@ function FormLine({ view }: { view: WrbPlayerView }) {
 }
 
 /** Title chances where the player ever had one, else points next to the leader's. */
-function Progress({ view, name }: { view: WrbPlayerView; name: string }) {
+export function PlayerProgress({ view, name }: { view: WrbPlayerView; name: string }) {
   const { odds, progress } = view;
   const peak = odds.reduce<(typeof odds)[number] | null>((a, o) => (a && a.pTitle >= o.pTitle ? a : o), null);
   if (peak && peak.pTitle >= CHART_FROM && odds.length > 2) {

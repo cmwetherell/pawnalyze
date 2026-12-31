@@ -1,0 +1,70 @@
+/** What has to be true of an event at any time. The health route shows what is not; the recurring check acts on it. Pure. */
+import { whitePoints } from '@/lib/wrb/standings';
+import { handmade } from './photos';
+import { latestForecast, progressOf } from './progress';
+import { dueNow, windowsOf } from './schedule';
+import type { EventForecast, EventOdds, EventRecord } from './types';
+
+/** After the last round nothing is left to chance; null while a playoff is open. */
+export function finishedOdds(record: EventRecord): EventOdds[] | null {
+  const { table, winner } = progressOf(record);
+  if (winner === null) return null;
+  const top = record.config.spots?.n ?? 3;
+  return table.map(s => ({ fideId: s.fideId, pTitle: s.fideId === winner ? 1 : 0, pTop: s.rank <= top ? 1 : 0, points: s.points }));
+}
+
+export interface Problem { level: 'error' | 'todo'; text: string }
+
+const STALE_MS = 25 * 60_000;
+const DAY = 86_400_000;
+
+export function problemsOf(record: EventRecord, forecasts: EventForecast[], now: number): Problem[] {
+  const { config, players, rounds, games } = record;
+  const out: Problem[] = [];
+  const error = (text: string) => out.push({ level: 'error', text });
+  const todo = (text: string) => out.push({ level: 'todo', text });
+  if (record.state === 'needs-work') { if (Date.parse(config.endsAt) > now) todo(`no page: ${record.reason}`); return out; }
+  if (record.state === 'watching') return out;
+
+  const { done, over, tied, table } = progressOf(record);
+  const starts = Date.parse(config.startsAt);
+  if (record.error) error(`last pass failed: ${record.error}`);
+  if (!config.tourId && starts - now < 2 * DAY && now < Date.parse(config.endsAt)) error('it is about to start and has no Lichess broadcast');
+  const windows = windowsOf(config.slug, config.clock, rounds);
+  // Asked for a moment well inside the round, so a late start is not taken for a fault.
+  if ([0, 1].some(k => dueNow(windows, now - STALE_MS - k * 180_000).length > 0) && windows.some(w => w.from <= now && now <= w.to) && (!record.syncedAt || now - Date.parse(record.syncedAt) > STALE_MS)) error(`a round is on, last read ${record.syncedAt ?? 'never'}`);
+  if (config.tourId && !over && now > Date.parse(config.endsAt) + DAY) error(`it should be over, but only ${done} of ${config.rounds} rounds are complete`);
+  if (tied.length > 0) todo(`level for first: ${tied.join(', ')}. Name the winner in OVERRIDES (lib/events/series.ts)`);
+
+  const latest = latestForecast(forecasts);
+  if (!latest) error('no forecast');
+  else {
+    const sum = latest.odds.reduce((a, o) => a + o.pTitle, 0);
+    if (Math.abs(sum - 1) > 0.005) error(`title chances add up to ${sum.toFixed(3)}`);
+    if (latest.seq < done && !(over && tied.length > 0)) error(`the forecast is from round ${latest.seq}, ${done} are complete`);
+  }
+
+  const ids = new Set(players.map(p => p.fideId));
+  const strangers = new Set(games.flatMap(g => [g.whiteId, g.blackId]).filter((id): id is number => id !== null && !ids.has(id)));
+  if (strangers.size > 0) error(`players in games but not in the field: ${[...strangers].join(', ')}`);
+  const seen = new Set<string>();
+  for (const g of games) for (const id of [g.whiteId, g.blackId]) {
+    const k = `${g.number}:${id}`;
+    if (seen.has(k)) error(`${id} has two games in round ${g.number}`);
+    seen.add(k);
+  }
+  // Points from the games against Lichess's own table: byes and forfeits are the honest differences.
+  const points = new Map<number, number>();
+  for (const g of games) if (g.result && g.number <= done) {
+    const w = whitePoints(g.result);
+    points.set(g.whiteId as number, (points.get(g.whiteId as number) ?? 0) + w);
+    points.set(g.blackId as number, (points.get(g.blackId as number) ?? 0) + 1 - w);
+  }
+  const off = players.filter(p => p.official && Math.abs(p.official.points - (points.get(p.fideId) ?? 0)) > (config.kind === 'swiss' ? 1 : 0));
+  if (off.length > 0) error(`points differ from Lichess: ${off.map(p => `${p.name} ${points.get(p.fideId) ?? 0} here, ${p.official?.points} there`).join('; ')}`);
+
+  const faces = (latest?.odds ?? table).slice(0, 4).map(o => o.fideId);
+  const bare = faces.filter(id => !handmade(id));
+  if (bare.length > 0 && now < Date.parse(config.endsAt)) todo(`no cut-out photo for ${bare.map(id => `${players.find(p => p.fideId === id)?.name} (${id}${record.photos[id] ? ', Commons photo shown' : ', no photo'})`).join(', ')}`);
+  return out;
+}

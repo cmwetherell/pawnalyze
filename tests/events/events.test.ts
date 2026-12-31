@@ -1,0 +1,140 @@
+/** npm test. Past events played again through the same code that runs live, plus the rules that pick events. */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { problemsOf } from '@/lib/events/checks';
+import { classify, eventName, isCandidate, isElite, slugOf } from '@/lib/events/eligibility';
+import { photoOf } from '@/lib/events/photos';
+import { latestForecast, progressOf } from '@/lib/events/progress';
+import { dueNow, windowsOf } from '@/lib/events/schedule';
+import { ANNOUNCED } from '@/lib/events/series';
+import { memoryStore } from '@/lib/events/store';
+import { discover, syncEvents, type SyncDeps } from '@/lib/events/sync';
+import { LIVE_SEQ, type EventRecord } from '@/lib/events/types';
+import { Replay } from './replay';
+
+const HOUR = 3_600_000;
+const tour = (name: string, format: string, more = {}) => ({ id: 'abcdefgh', name, tier: 5, info: { format, location: 'Somewhere', fideTC: 'standard', ...more }, dates: [Date.UTC(2027, 0, 16), Date.UTC(2027, 0, 31)] });
+
+function setUp(name: string) {
+  const source = new Replay(name);
+  const store = memoryStore();
+  const deps = (): SyncDeps => ({ source, store, photos: async () => ({}), now: source.now, pause: async () => {}, stopAt: Infinity });
+  const only = async () => (await store.list()).find(e => e.config.tourId === source.fixture.tour.id) as EventRecord;
+  return { source, store, deps, only };
+}
+
+test('which broadcasts are looked at', () => {
+  assert.ok(isCandidate(tour('Tata Steel Chess 2027 | Masters', '14-player round-robin')));
+  assert.ok(!isCandidate(tour('German Bundesliga 2026/27 (Schachbundesliga)', '16-team round-robin')));
+  assert.ok(!isCandidate(tour('Titled Cup', '9-round Swiss', { location: 'chess.com' })));
+  assert.ok(!isCandidate(tour('World Junior Championship 2027 | Open', '11-round Swiss')));
+  assert.ok(!isCandidate({ ...tour('Local Open', '9-round Swiss'), tier: 3 }));
+});
+
+test('which fields are elite', () => {
+  assert.ok(isElite('Prague Masters', [2750, 2710, 2700, 2650]));
+  assert.ok(!isElite('Prague Challengers', [2700, 2690, 2640]));
+  assert.ok(isElite('Cairns Cup | Women', [2550, 2520, 2500]));
+  assert.ok(isElite('FIDE Women’s Grand Swiss 2027', []));
+});
+
+test('names, formats and rounds', () => {
+  assert.equal(eventName('Tata Steel Chess 2027 | Masters'), 'Tata Steel Chess Masters 2027');
+  assert.equal(eventName('FIDE Grand Swiss 2027 | Open'), 'Grand Swiss 2027');
+  assert.equal(slugOf('Women’s Grand Swiss 2027'), 'womens-grand-swiss-2027');
+  const rr = classify(tour('Tata Steel India Rapid & Blitz 2027 | Blitz Women', '10-player double round-robin', { fideTC: 'blitz' }), { rounds: 18, players: 10 });
+  assert.deepEqual([rr.state, rr.config.rounds, rr.config.cycles, rr.config.section, rr.config.clock], ['published', 18, 2, 'women', 'blitz']);
+  assert.equal(classify(tour('FIDE World Cup 2027', 'Knockout'), { rounds: 8, players: 206 }).state, 'needs-work');
+  assert.equal(classify(tour('Norway Chess 2027', '6-player double round-robin'), { rounds: 10, players: 6 }).state, 'needs-work');
+  assert.equal(classify(tour('Some Masters', '8-player round-robin + knockout'), { rounds: 7, players: 8 }).state, 'needs-work');
+  assert.deepEqual(classify(tour('FIDE Grand Swiss 2027 | Open', '11-round Swiss'), { rounds: 11, players: 116 }).config.spots?.n, 2);
+});
+
+test('when an event is read', () => {
+  const start = Date.UTC(2027, 0, 16, 13);
+  const w = windowsOf('x', 'blitz', [{ number: 1, startsAt: new Date(start).toISOString(), status: 'scheduled' }, { number: 2, startsAt: null, status: 'scheduled' }]);
+  assert.deepEqual(dueNow(w, start - HOUR), []);
+  assert.deepEqual(dueNow(w, start), ['x']);
+  assert.deepEqual(dueNow(w, start + 2.5 * HOUR), ['x']);
+  assert.deepEqual(dueNow(w, start + 4 * HOUR), []);
+  // A classical round is read in every second pass of the job.
+  const c = windowsOf('x', 'classical', [{ number: 1, startsAt: new Date(start).toISOString(), status: 'live' }]);
+  assert.equal([0, 3, 6, 9].filter(m => dueNow(c, start + m * 60_000).length).length, 2);
+});
+
+test('only free photos with everything a credit needs', () => {
+  const page = (license: string, artist?: string) => ({ title: 'File:A b.jpg', imageinfo: [{ thumburl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/A_b.jpg/960px-A_b.jpg?utm_source=x', descriptionurl: 'https://commons.wikimedia.org/wiki/File:A_b.jpg', extmetadata: { LicenseShortName: { value: license }, LicenseUrl: { value: 'https://creativecommons.org/licenses/by/4.0' }, ...(artist && { Artist: { value: artist } }) } }] });
+  assert.equal(photoOf(page('CC BY 4.0', '<a href="//x">Jo &amp; Co</a>'), 'A')?.author, 'Jo & Co');
+  assert.equal(photoOf(page('CC BY 4.0'), 'A'), null);
+  assert.equal(photoOf(page('CC BY-NC 4.0', 'Jo'), 'A'), null);
+  assert.equal(photoOf(page('Fair use', 'Jo'), 'A'), null);
+});
+
+test('announced events have a page before Lichess lists them', async () => {
+  const { source, store, deps } = setUp('tata-steel-masters-2026');
+  source.now = Date.UTC(2026, 11, 31);
+  await discover(deps());
+  for (const a of ANNOUNCED) {
+    const e = await store.get(a.config.slug) as EventRecord;
+    assert.equal(e.state, 'published');
+    assert.equal(e.config.kind === 'round-robin' && (e.players.length - 1) * e.config.cycles, e.config.rounds);
+    assert.equal(new Set(e.players.map(p => p.fideId)).size, e.players.length);
+    const [f] = await store.forecasts(a.config.slug);
+    assert.ok(Math.abs(f.odds.reduce((s, o) => s + o.pTitle, 0) - 1) < 1e-9);
+    assert.deepEqual(problemsOf(e, [f], source.now).filter(p => p.level === 'error'), []);
+  }
+});
+
+for (const [name, winner, rounds] of [['tata-steel-masters-2026', 14204118, 13], ['grand-swiss-2025', null, 11]] as const) {
+  test(`${name}, played again`, async () => {
+    const { source, store, deps, only } = setUp(name);
+    source.now = source.start(1) - 24 * HOUR;
+    await discover(deps());
+    let e = await only();
+    assert.equal(e.state, 'published', e.reason ?? '');
+    assert.equal(e.config.rounds, rounds);
+    // Three rounds with every stage of a live one, the others at their end only.
+    for (let r = 1; r <= rounds; r++) {
+      const stages = [1, 2, rounds].includes(r) ? [0.1, 2.5, 4.5, 5.1] : [5.1];
+      for (const h of stages) {
+        source.now = source.start(r) + h * HOUR;
+        // Whatever the last stage changed, the job would have come by at this moment.
+        const [report] = await syncEvents([e.config.slug], deps());
+        e = await only();
+        const f = await store.forecasts(e.config.slug);
+        const latest = latestForecast(f);
+        assert.equal(e.error, null);
+        assert.deepEqual(problemsOf(e, f, source.now).filter(p => p.level === 'error'), [], `round ${r}, hour ${h}`);
+        assert.equal(progressOf(e).done, h > 5 ? r : r - 1);
+        assert.equal(latest?.seq, h === 2.5 || h === 4.5 ? LIVE_SEQ : h > 5 ? r : r - 1, `round ${r}, hour ${h}: ${report.notes.join()}`);
+      }
+      // Nothing new, nothing made again.
+      assert.deepEqual((await syncEvents([e.config.slug], deps()))[0].forecasts, []);
+    }
+    const p = progressOf(e);
+    assert.ok(p.over);
+    assert.equal(p.winner !== null, true);
+    if (winner) assert.equal(p.winner, winner);
+    assert.deepEqual((await store.forecasts(e.config.slug)).map(f => f.seq), Array.from({ length: rounds + 1 }, (_, i) => i));
+    const last = latestForecast(await store.forecasts(e.config.slug));
+    assert.equal(last?.odds.find(o => o.fideId === p.winner)?.pTitle, 1);
+    // The final points are the ones Lichess recorded.
+    for (const [id, who, , , , score] of source.fixture.players) assert.equal(p.table.find(s => s.fideId === id)?.points, score, who);
+  });
+}
+
+test('a tie with a playoff waits for the winner', async () => {
+  const { source, store, deps, only } = setUp('tata-steel-masters-2026');
+  // The winner's last win becomes a draw, which leaves two level.
+  const g = source.fixture.games.filter(x => x[3] === 14204118 || x[4] === 14204118).filter(x => x[5] !== '1/2-1/2').at(-1) as (typeof source.fixture.games)[number];
+  g[5] = '1/2-1/2';
+  source.now = source.start(13) + 6 * HOUR;
+  await discover(deps());
+  const e = await only();
+  const p = progressOf(e);
+  assert.equal(p.tied.length, 2);
+  assert.equal(p.winner, null);
+  assert.ok(problemsOf(e, await store.forecasts(e.config.slug), source.now).some(x => x.level === 'todo' && x.text.startsWith('level for first')));
+  assert.equal(progressOf({ ...e, config: { ...e.config, winner: p.tied[1] } }).table[0].fideId, p.tied[1]);
+});

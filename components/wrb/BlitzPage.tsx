@@ -101,7 +101,7 @@ export async function BlitzPage({ event }: { event: WrbEvent }) {
           <KnockoutFeature event={event} data={data} view={duels} size={duels.stage === 'semi' ? 'feature' : 'hero'} />
         </Section>
       ) : <Contenders event={event} ids={faces} odds={now} seq={lastSeq} table={table} byId={byId} winnerId={winnerId} />}
-      <BlitzLive event={event} tours={tours} initial={liveRounds(rounds, games)} over={winner !== undefined} />
+      <BlitzLive base={cfg.href} tours={tours} initial={liveRounds(rounds, games)} over={winner !== undefined} />
       {now.length > 0 && !winner && <TitleOdds event={event} odds={now} seq={lastSeq as number} byId={byId} table={table} />}
       {lastSeq !== null && <OddsHistory odds={odds} byId={byId} winnerId={winnerId} />}
       {table.length > 0 && done > 0 && <Knockout event={event} matches={matches} table={table} byId={byId} swissOver={swissOver} done={done} odds={now} />}
@@ -111,7 +111,7 @@ export async function BlitzPage({ event }: { event: WrbEvent }) {
           finding={swissOver ? `The first ${KNOCKOUT_SIZE} went on to the knockout; ties are broken by Buchholz Cut 1.` : `The first ${KNOCKOUT_SIZE} after round ${cfg.rounds} play the knockout; ties are broken by Buchholz Cut 1.`}
           note={<>Ranks and tiebreaks from <TextLink href={cfg.chessResults}>chess-results</TextLink>; results from Lichess until it publishes a round. Performance is Lichess&rsquo;s, and can be a round ahead.</>}
         >
-          <StandingsTable event={event} rows={table} label="Standings" first={20} qualify={KNOCKOUT_SIZE} />
+          <StandingsTable base={cfg.href} rows={table} label="Standings" first={20} qualify={KNOCKOUT_SIZE} />
         </Section>
       ) : (
         <Section id="standings" title="Standings" layout="plain"><EmptyState level={3} title="The results are being loaded" body="The first read of the tables takes a few minutes. The boards above are already live." /></Section>

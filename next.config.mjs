@@ -11,6 +11,8 @@ const OG_ROUTES = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
     cacheComponents: true,
+    // Player photos found by lib/events/photos.ts.
+    images: { remotePatterns: ['upload', 'thumb'].map(host => ({ protocol: 'https', hostname: `${host}.wikimedia.org`, pathname: '/wikipedia/commons/**' })) },
     // Open Graph images read fonts, flags and player cut-outs from disk when they are drawn (lib/og/kit.tsx).
     outputFileTracingIncludes: Object.fromEntries(OG_ROUTES.map(route => [route, OG_FILES])),
 

@@ -21,7 +21,7 @@ export interface PortraitPlace {
   /** Color of the field behind the portrait. */
   tone: Tone;
   /** Without one the flag stands in the field. */
-  portrait?: { src: string; alt: string };
+  portrait?: { src: string; alt: string; /** Off for a whole photo, which then fills the field. */ cutout?: boolean };
   medal?: 1 | 2 | 3;
   champion?: boolean;
   stats: StatProps[];
@@ -45,7 +45,7 @@ export function PortraitRow({ places, label, credit, className }: PortraitRowPro
         {places.map(p => (
           <li key={p.key} className="group/place relative min-w-0">
             {p.portrait ? (
-              <Portrait {...p.portrait} cutout field={fillClass[p.tone]} priority sizes={four ? '(min-width: 768px) 300px, 50vw' : '(min-width: 768px) 400px, 34vw'} />
+              <Portrait {...p.portrait} cutout={p.portrait.cutout ?? true} field={fillClass[p.tone]} priority sizes={four ? '(min-width: 768px) 300px, 50vw' : '(min-width: 768px) 400px, 34vw'} />
             ) : (
               <div className="relative aspect-square md:aspect-[1/1.1]">
                 <span className={cn('absolute inset-x-0 bottom-0 top-[13%] grid place-items-center', fillClass[p.tone])}><Flag code={p.flag} size="hero" decorative /></span>
