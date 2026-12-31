@@ -2,11 +2,13 @@
 
 import { useMounted } from '@/hooks/useNow';
 
-export type LocalTimeFormat = 'time' | 'day' | 'datetime';
+export type LocalTimeFormat = 'time' | 'day' | 'month' | 'date' | 'datetime';
 
 const OPTIONS: Record<LocalTimeFormat, Intl.DateTimeFormatOptions> = {
   time: { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' },
   day: { weekday: 'short', day: 'numeric', month: 'short' },
+  month: { month: 'short' },
+  date: { day: 'numeric' },
   datetime: { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' },
 };
 
