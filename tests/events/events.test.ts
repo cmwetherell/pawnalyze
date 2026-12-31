@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { problemsOf } from '@/lib/events/checks';
-import { classify, eventName, isCandidate, isElite, slugOf } from '@/lib/events/eligibility';
+import { classify, eventName, isCandidate, isElite, isMatch, slugOf } from '@/lib/events/eligibility';
 import { photoOf } from '@/lib/events/photos';
 import { latestForecast, progressOf } from '@/lib/events/progress';
 import { dueNow, windowsOf } from '@/lib/events/schedule';
 import { ANNOUNCED } from '@/lib/events/series';
 import { memoryStore } from '@/lib/events/store';
-import { discover, syncEvents, type SyncDeps } from '@/lib/events/sync';
+import { discover, nextLook, syncEvents, type SyncDeps } from '@/lib/events/sync';
 import { LIVE_SEQ, type EventRecord } from '@/lib/events/types';
 import { Replay } from './replay';
 
@@ -86,14 +86,15 @@ test('announced events have a page before Lichess lists them', async () => {
   }
 });
 
-for (const [name, winner, rounds] of [['tata-steel-masters-2026', 14204118, 13], ['grand-swiss-2025', null, 11]] as const) {
+// The title match was over after 13 of its 14 games.
+for (const [name, winner, rounds, planned] of [['tata-steel-masters-2026', 14204118, 13, 13], ['grand-swiss-2025', null, 11, 11], ['world-championship-2026', 14205483, 13, 14]] as const) {
   test(`${name}, played again`, async () => {
     const { source, store, deps, only } = setUp(name);
     source.now = source.start(1) - 24 * HOUR;
     await discover(deps());
     let e = await only();
     assert.equal(e.state, 'published', e.reason ?? '');
-    assert.equal(e.config.rounds, rounds);
+    assert.equal(e.config.rounds, planned);
     // Three rounds with every stage of a live one, the others at their end only.
     for (let r = 1; r <= rounds; r++) {
       const stages = [1, 2, rounds].includes(r) ? [0.1, 2.5, 4.5, 5.1] : [5.1];
@@ -107,7 +108,9 @@ for (const [name, winner, rounds] of [['tata-steel-masters-2026', 14204118, 13],
         assert.equal(e.error, null);
         assert.deepEqual(problemsOf(e, f, source.now).filter(p => p.level === 'error'), [], `round ${r}, hour ${h}`);
         assert.equal(progressOf(e).done, h > 5 ? r : r - 1);
-        assert.equal(latest?.seq, h === 2.5 || h === 4.5 ? LIVE_SEQ : h > 5 ? r : r - 1, `round ${r}, hour ${h}: ${report.notes.join()}`);
+        // One game a round leaves nothing between its start and its end.
+        const partial = e.config.kind !== 'match' && (h === 2.5 || h === 4.5);
+        assert.equal(latest?.seq, partial ? LIVE_SEQ : h > 5 ? r : r - 1, `round ${r}, hour ${h}: ${report.notes.join()}`);
       }
       // Nothing new, nothing made again.
       assert.deepEqual((await syncEvents([e.config.slug], deps()))[0].forecasts, []);
@@ -137,4 +140,53 @@ test('a tie with a playoff waits for the winner', async () => {
   assert.equal(p.winner, null);
   assert.ok(problemsOf(e, await store.forecasts(e.config.slug), source.now).some(x => x.level === 'todo' && x.text.startsWith('level for first')));
   assert.equal(progressOf({ ...e, config: { ...e.config, winner: p.tied[1] } }).table[0].fideId, p.tied[1]);
+});
+
+test('which matches count', () => {
+  const elite = (name: string, format: string, ratings: number[]) => { const t = tour(name, format); const m = isMatch(t, ratings.length); return isElite(name, ratings, m); };
+  assert.ok(elite('Hans Niemann vs Ian Nepomniachtchi', '8-game Match', [2742, 2729]));
+  assert.ok(elite('Clash of Generations', '6-Game Match', [2717, 2660]));
+  assert.ok(!elite('Felix Blohberger vs David Navara', '', [2500, 2660]));
+  assert.ok(elite('Women’s Duel', '4-game match', [2560, 2510]));
+  // Two names of a longer list are not a match.
+  assert.ok(!elite('Some Masters', '10-player round-robin', [2750, 2740]));
+  assert.ok(!isMatch(tour('Some Masters', '10-player round-robin'), 2));
+  assert.ok(!isCandidate(tour('USA vs Uzbekistan', 'Scheveningen Team Match')));
+  assert.ok(!isCandidate(tour('Carlsen vs Nakamura', '12-game match', { location: 'chess.com' })));
+  const title = classify(tour('FIDE Women\'s World Championship 2027', 'GM Ju Wenjun vs. GM Lei Tingjie', { tc: '12-game match' }), { rounds: 0, players: 2 });
+  assert.deepEqual([title.state, title.config.kind, title.config.rounds, title.config.section], ['published', 'match', 12, 'women']);
+  const open = classify(tour('FIDE World Chess Championship 2028', 'Match'), { rounds: 3, players: 2 });
+  assert.deepEqual([open.state, open.config.rounds], ['published', 14]);
+  assert.equal(classify(tour('FIDE World Cup 2027', '206-player knockout'), { rounds: 8, players: 206 }).state, 'needs-work');
+  assert.equal(classify(tour('A vs B', '4-game match'), { rounds: 4, players: 2 }).config.slug, 'a-vs-b-2027');
+});
+
+test('a duel nobody announced, which ends level', async () => {
+  const { source, store, deps, only } = setUp('niemann-nepomniachtchi-2026');
+  const known = source.field.bind(source);
+  // Lichess has the players only once the first pairing is up.
+  source.field = async () => (source.now < source.start(1) ? [] : known());
+  source.now = source.start(1) - 5 * HOUR;
+  const first = await discover(deps());
+  assert.ok(!(await store.list()).some(e => e.config.tourId));
+  assert.equal(nextLook(first, source.now), source.start(1) + 0.75 * HOUR);
+  source.now = nextLook(first, source.now);
+  await discover(deps());
+  assert.equal((await only()).state, 'published');
+  source.now = source.start(8) + 6 * HOUR;
+  await syncEvents([(await only()).config.slug], deps());
+  const p = progressOf(await only());
+  assert.deepEqual([p.over, p.winner, p.tied.length, p.table[0].points], [true, null, 2, 4]);
+});
+
+test('a player seen once has a photo at the next event', async () => {
+  const { source, store, deps, only } = setUp('world-championship-2026');
+  const photo = photoOf({ title: 'File:A.jpg', imageinfo: [{ thumburl: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/A.jpg', descriptionurl: 'https://commons.wikimedia.org/wiki/File:A.jpg', extmetadata: { LicenseShortName: { value: 'CC0' } } }] }, 'A');
+  assert.ok(photo);
+  await store.putPhotos({ 46616543: photo });
+  const asked: number[] = [];
+  source.now = source.start(1) + HOUR;
+  await discover({ ...deps(), photos: async ps => { asked.push(...ps.map(p => p.fideId)); return {}; } });
+  assert.ok(asked.includes(14205483) && !asked.includes(46616543));
+  assert.ok((await only()).photos[46616543]);
 });

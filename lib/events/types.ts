@@ -2,7 +2,8 @@
 import type { PhotoCredit } from '@/lib/wcc/photos';
 import type { WrbGame, WrbPlayer, WrbRound } from '@/lib/wrb/types';
 
-export type EventKind = 'round-robin' | 'swiss';
+/** A match is two players and a fixed number of games; it ends when one of them has more than half. */
+export type EventKind = 'round-robin' | 'swiss' | 'match';
 export type EventClock = 'classical' | 'rapid' | 'blitz';
 /** `watching`: not enough is known of the field yet. `needs-work`: elite, but the simulator does not know the format. Only `published` has a page. */
 export type EventState = 'watching' | 'needs-work' | 'published';
@@ -12,7 +13,7 @@ export interface EventConfig {
   name: string;
   section: 'open' | 'women';
   kind: EventKind;
-  /** Games between each pair of a round-robin. */
+  /** Games between each pair of a round-robin, or of the match. */
   cycles: number;
   rounds: number;
   clock: EventClock;

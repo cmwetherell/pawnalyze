@@ -13,6 +13,8 @@ export const SCHEDULE_TAG = 'elite-schedule';
 export const eventTag = (slug: string) => `elite-event-${slug}`;
 /** When `discover` last ran to its end. */
 export const DISCOVERED = 'discovered-at';
+/** When it is due again: half a day later, or when a field that was still unknown should be there. */
+export const NEXT_LOOK = 'next-look-at';
 
 export const eventHref = (slug: string) => `/simulations/${slug}`;
 
@@ -101,14 +103,14 @@ export async function getFeatured(): Promise<EventData | null> {
  * What the cron needs to decide if there is anything to do. Shared between its runs and refreshed by every pass, so the
  * runs between events wake neither the database nor Lichess.
  */
-export async function getSchedule(): Promise<{ windows: Window[]; discoveredAt: number }> {
+export async function getSchedule(): Promise<{ windows: Window[]; lookAt: number }> {
   'use cache: remote';
   cacheLife('days');
   cacheTag(SCHEDULE_TAG);
   return orEmpty(async () => {
-    const [records, at] = await Promise.all([neonStore.list(), neonStore.meta(DISCOVERED)]);
-    return { windows: records.filter(r => r.state === 'published' && r.config.tourId).flatMap(r => windowsOf(r.config.slug, r.config.clock, r.rounds)), discoveredAt: Number(at) || 0 };
-  }, { windows: [], discoveredAt: 0 });
+    const [records, at] = await Promise.all([neonStore.list(), neonStore.meta(NEXT_LOOK)]);
+    return { windows: records.filter(r => r.state === 'published' && r.config.tourId && !progressOf(r).over).flatMap(r => windowsOf(r.config.slug, r.config.clock, r.rounds)), lookAt: Number(at) || 0 };
+  }, { windows: [], lookAt: 0 });
 }
 
 export interface HealthRow { slug: string; name: string; state: EventState; startsAt: string; endsAt: string; round: string; syncedAt: string | null; tour: string | null; problems: Problem[] }

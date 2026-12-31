@@ -1,9 +1,10 @@
 """Black-and-white cut-out of a player photo, as the pages use them.
 
-    python3 scripts/events/cutout.py PHOTO.jpg public/players/wrb/NAME-cut.webp X Y WIDTH
+    python3 scripts/events/cutout.py PHOTO.jpg public/players/wrb/NAME-cut.webp X Y WIDTH [erase=X0,Y0,X1,Y1 ...] [fill=X0,Y0,X1,Y1 ...]
 
 X, Y and WIDTH frame the head and chest, as fractions of the photo: X and WIDTH of its width, Y of its height. Leave the
-chess set out of the frame where possible. Needs numpy, pillow and onnxruntime, and two models of the rembg project
+chess set out of the frame where possible. erase and fill mend the result: boxes as fractions of the cut-out, to clear
+somebody in the background or close a hole. Needs numpy, pillow and onnxruntime, and two models of the rembg project
 (https://github.com/danielgatis/rembg/releases/tag/v0.0.0) in MODELS (default /tmp/models): isnet-general-use.onnx, u2net_human_seg.onnx.
 It writes PHOTO.jpg.check.png as well, on a strong color: look at it for holes and leftovers before using the file.
 """
@@ -41,6 +42,17 @@ person = run('u2net_human_seg', im, 320, np.array([.485, .456, .406]), np.array(
 alpha = np.maximum(np.clip((edges - .08) / .84, 0, 1) * soft(person > .3, 41), soft(person > .9, -31))
 gray = ImageOps.autocontrast(ImageOps.grayscale(im), cutoff=.5)
 cut = Image.merge('LA', (gray, Image.fromarray((alpha * 255).astype('uint8')).resize(im.size, Image.BICUBIC))).convert('RGBA')
+for mend in sys.argv[6:]:
+    kind, box = mend.split('=')
+    x0, y0, x1, y1 = (float(v) for v in box.split(','))
+    # The frame of the cut-out, in pixels of the crop.
+    scale, lift = cut.width / SIZE[0], SIZE[1] * cut.width / SIZE[0] - cut.height
+    mask = Image.new('L', cut.size)
+    mask.paste(255, tuple(int(v) for v in (x0 * SIZE[0] * scale, max(0, y0 * SIZE[1] * scale - lift), x1 * SIZE[0] * scale, y1 * SIZE[1] * scale - lift)))
+    mask = mask.filter(ImageFilter.GaussianBlur(4))
+    a = cut.getchannel('A')
+    a.paste(255 if kind == 'fill' else 0, mask=mask)
+    cut.putalpha(a)
 height = round(cut.height * SIZE[0] / cut.width)
 page = Image.new('RGBA', SIZE)
 page.paste(cut.resize((SIZE[0], height), Image.BICUBIC), (0, SIZE[1] - height))

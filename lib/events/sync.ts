@@ -3,19 +3,20 @@
  * `syncEvents` follows the rounds being played. Both write to the store they are given, so a past event can be replayed.
  */
 import { finishedOdds } from './checks';
-import { classify, isCandidate, isElite, type Tour } from './eligibility';
+import { classify, isCandidate, isElite, isMatch, type Tour } from './eligibility';
 import { eventModel } from './model';
 import { handmade } from './photos';
 import { progressOf } from './progress';
 import { ANNOUNCED, OVERRIDES, type Announced } from './series';
 import { forecastEvent } from './simulate';
+import { DISCOVER_EVERY } from './schedule';
 import type { EventSource, FieldEntry } from './source';
 import type { EventStore } from './store';
 import { LIVE_SEQ, type EventConfig, type EventPhoto, type EventRecord } from './types';
 import type { WrbGame, WrbPlayer } from '@/lib/wrb/types';
 
 /** A round-robin has few games left to play; a Swiss has to be paired as well. */
-export const SIMS = { 'round-robin': 10_000, swiss: 2_500 } as const;
+export const SIMS = { 'round-robin': 10_000, match: 10_000, swiss: 2_500 } as const;
 /** Results of a changed model are not mixed with old ones. */
 const MODEL_VERSION = 1;
 const DAY = 86_400_000;
@@ -35,7 +36,7 @@ export interface SyncDeps {
   stopAt: number;
 }
 
-export interface EventReport { slug: string; state: string; changed: boolean; forecasts: number[]; notes: string[] }
+export interface EventReport { slug: string; state: string; changed: boolean; forecasts: number[]; notes: string[]; /** The field is unknown until then. */ lookAgain?: number }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 export const isLimited = (err: unknown) => /HTTP 429/.test(message(err));
@@ -45,6 +46,9 @@ const withOverrides = (c: EventConfig): EventConfig => ({ ...c, ...OVERRIDES[c.s
 const asPlayer = (f: Announced['field'][number]): WrbPlayer => ({ ...f, title: 'GM', performance: null, official: null });
 
 // ------------------------------------------------------------------ discovery
+
+/** Twice a day, and sooner when an event starts whose field is not known: a duel is over soon. */
+export const nextLook = (reports: EventReport[], now: number): number => Math.min(now + DISCOVER_EVERY, ...reports.flatMap(r => (r.lookAgain && r.lookAgain > now ? [r.lookAgain] : [])));
 
 export async function discover(deps: SyncDeps): Promise<EventReport[]> {
   const { source, store, now, pause } = deps;
@@ -95,10 +99,14 @@ async function adopt(listed: Tour, known: EventRecord[], report: EventReport, de
   const old = known.find(e => e.config.tourId === id) ?? known.find(e => ANNOUNCED.some(a => a.config.slug === e.config.slug && a.tour.test(listed.name)));
   // The field comes first: for most broadcasts it is the only thing asked for.
   const field = await source.field(id);
-  if (!old && !isElite(listed.name, field.map(f => f.rating))) {
+  const match = isMatch(listed, field.length);
+  const fieldKnown = field.length >= (match ? 2 : 4);
+  if (!old && !isElite(listed.name, field.map(f => f.rating), match)) {
     report.slug = listed.name;
-    report.state = field.length < 4 ? 'field not known yet' : 'not elite';
-    return field.length < 4 ? undefined : 'no';
+    report.state = fieldKnown ? 'not elite' : 'field not known yet';
+    // The pairings go up when play starts: that is the moment to look again.
+    if (!fieldKnown && listed.dates?.[0]) report.lookAgain = listed.dates[0] + 45 * 60_000;
+    return fieldKnown ? 'no' : undefined;
   }
   await pause();
   const read = await source.tour(id);
@@ -112,7 +120,11 @@ async function adopt(listed: Tour, known: EventRecord[], report: EventReport, de
 
   // Until Lichess has the field, the announced one stays.
   if (field.length >= 2) record.players = merge(field, state === 'published');
-  if (record.state === 'published' && record.players.length < 4) { record.state = 'watching'; record.reason = 'the field is not known yet'; }
+  if (record.state === 'published' && (config.kind === 'match' ? record.players.length !== 2 : record.players.length < 4)) {
+    record.state = 'watching';
+    record.reason = 'the field is not known yet';
+    report.lookAgain = Date.parse(config.startsAt) + 45 * 60_000;
+  }
   // The field of a round-robin says how many rounds there are; a mismatch means someone is missing.
   if (record.state === 'published' && config.kind === 'round-robin') {
     const n = record.players.length;
@@ -123,7 +135,7 @@ async function adopt(listed: Tour, known: EventRecord[], report: EventReport, de
   }
   if (record.state === 'published') {
     await pause();
-    if (config.kind === 'round-robin') record.games = keepOrder(await source.games(id, read.rounds));
+    if (config.kind !== 'swiss') record.games = keepOrder(await source.games(id, read.rounds));
     else record.games = await catchUp(record, record.games, deps, now);
     applyOfficial(record, field, old);
   }
@@ -219,7 +231,7 @@ const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; 
 function stateAt(record: EventRecord, seq: number, done: number): WrbGame[] {
   if (seq === LIVE_SEQ) return record.games;
   // Pairings already known for the next round count for the newest state only; a round-robin has them all from the start.
-  return record.games.filter(g => g.number <= seq || record.config.kind === 'round-robin' || (seq === done && g.number === seq + 1)).map(g => (g.number <= seq ? g : { ...g, result: null }));
+  return record.games.filter(g => g.number <= seq || record.config.kind !== 'swiss' || (seq === done && g.number === seq + 1)).map(g => (g.number <= seq ? g : { ...g, result: null }));
 }
 
 /** A forecast after every round, the past ones too, and one that follows the round being played. Made again when a result, a rating or the field changes. */
@@ -249,21 +261,32 @@ async function forecastMissing(record: EventRecord, { store, stopAt }: SyncDeps)
   return made;
 }
 
-/** Who may stand at the top of the page: the favorites and the strongest. */
-const FACES = 12;
+/** In a small event everyone has a face; in a big one the strongest and those near the top. */
+const SMALL_FIELD = 20;
+const NEAR_TOP = 10;
 
+/** Photos go into a shared set, so a player seen once has a face at the next event before anyone is asked. */
 async function addPhotos(record: EventRecord, old: EventRecord | null, report: EventReport, deps: SyncDeps): Promise<void> {
-  const table = progressOf(record).table.slice(0, 6).map(s => s.player);
-  const forecast = (await deps.store.forecasts(record.config.slug)).at(-1)?.odds.slice(0, 6).map(o => o.fideId) ?? [];
-  const strongest = [...record.players].sort((a, b) => b.rating - a.rating).slice(0, FACES);
-  const wanted = [...new Set([...table, ...strongest, ...record.players.filter(p => forecast.includes(p.fideId))])];
-  const missing = wanted.filter(p => !record.photos[p.fideId] && !handmade(p.fideId));
-  // Asked for once per look for new faces, not in every pass of a live round.
-  if (missing.length === 0 || (old && missing.every(p => old.players.some(o => o.fideId === p.fideId)) && old.syncedAt && deps.now - Date.parse(old.syncedAt) < 3_600_000)) return;
+  const { players } = record;
+  let wanted = players;
+  if (players.length > SMALL_FIELD) {
+    const table = progressOf(record).table.slice(0, NEAR_TOP).map(s => s.fideId);
+    const forecast = (await deps.store.forecasts(record.config.slug)).at(-1)?.odds.slice(0, NEAR_TOP).map(o => o.fideId) ?? [];
+    const strongest = [...players].sort((a, b) => b.rating - a.rating).slice(0, NEAR_TOP).map(p => p.fideId);
+    const near = new Set([...table, ...forecast, ...strongest]);
+    wanted = players.filter(p => near.has(p.fideId));
+  }
+  const without = () => wanted.filter(p => !record.photos[p.fideId] && !handmade(p.fideId));
+  if (without().length === 0) return;
   try {
-    record.photos = { ...record.photos, ...await deps.photos(missing) };
+    record.photos = { ...record.photos, ...await deps.store.photos(without().map(p => p.fideId)) };
+    const missing = without();
+    // Asked for once per look for new faces, not in every pass of a live round.
+    if (missing.length === 0 || (old && missing.every(p => old.players.some(o => o.fideId === p.fideId)) && old.syncedAt && deps.now - Date.parse(old.syncedAt) < 3_600_000)) return;
+    const found = await deps.photos(missing);
+    record.photos = { ...record.photos, ...found };
+    if (Object.keys(found).length > 0) await deps.store.putPhotos(record.photos);
   } catch (err) {
     report.notes.push(`photos: ${message(err)}`);
   }
 }
-

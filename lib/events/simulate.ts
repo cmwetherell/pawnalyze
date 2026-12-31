@@ -1,4 +1,4 @@
-/** Monte Carlo forecast of a round-robin or a Swiss: every game still to play, from the model in ./model. */
+/** Monte Carlo forecast of a round-robin, a match or a Swiss: every game still to play, from the model in ./model. */
 import { expected, outcome, strengths, type ModelParams } from '@/lib/wrb/model';
 import { rng } from '@/lib/wrb/simulate';
 import { extraPoints, whitePoints } from '@/lib/wrb/standings';
@@ -80,6 +80,7 @@ export function forecastEvent({ config, players, games, done, model, sims, seed 
   const size = settled.length + pending.length + toPair * (n >> 1);
   const [ga, gb, gw] = [new Int16Array(size), new Int16Array(size), new Float32Array(size)];
 
+  const half = config.kind === 'match' ? config.rounds / 2 : Infinity;
   const undrawn = { ...model, whiteEdge: 0 };
   const play = (a: number, b: number, edge: number): number => {
     const o = outcome(elo[a] - elo[b], edge === 0 ? undrawn : model);
@@ -99,7 +100,11 @@ export function forecastEvent({ config, players, games, done, model, sims, seed 
     let k = 0;
     const log = (a: number, b: number, w: number) => { ga[k] = a; gb[k] = b; gw[k++] = w; };
     for (const g of settled) log(g.a, g.b, g.w);
-    for (const f of pending) log(f.a, f.b, play(f.a, f.b, f.edge));
+    for (const f of pending) {
+      // A match stops when it is decided.
+      if (score[f.a] > half || score[f.b] > half) break;
+      log(f.a, f.b, play(f.a, f.b, f.edge));
+    }
     if (toPair > 0) {
       colors.set(colors0);
       simMet.set(met);

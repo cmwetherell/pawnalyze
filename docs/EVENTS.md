@@ -9,7 +9,11 @@ The site finds elite tournaments, publishes a page for each, follows it while it
 2700+ (2500+ for a women's event) or a series in `SERIES` marked `always` (Grand Swiss, Candidates, Women's Grand Prix).
 Online, team, junior and side events do not count.
 
-Round-robins and plain Swisses publish themselves. Knockouts, the World Rapid and Blitz, Norway Chess and tables that add
+Matches between two players count too: every world championship match, and a duel where one player is rated 2700+ (2500+ for
+women) and the other at most 60 points below that bar. The broadcast has to call it a match, because two names can also be a
+field that is still filling up.
+
+Round-robins, plain Swisses and matches publish themselves. Knockouts, the World Rapid and Blitz, Norway Chess and tables that add
 up rapid and blitz are stored as `needs-work`: no page, a line in the health report, and someone has to build the format.
 
 ## When things happen
@@ -19,13 +23,18 @@ One Vercel cron (`vercel.json`) calls `/api/cron/events` every 3 minutes, all ye
 | Moment | What it does |
 | --- | --- |
 | No round on | Reads a cached schedule and ends. No Lichess, and no database unless the cache has expired. |
-| Twice a day | Looks at Lichess's broadcasts for new events up to 21 days ahead, and refreshes fields and pairings. |
+| Twice a day | Looks at Lichess's broadcasts for new events up to 21 days ahead, and refreshes fields and pairings. It looks again 45 minutes after the start of an event whose field was still unknown. |
 | Classical round on | Reads it every 6 minutes. |
 | Rapid or blitz round on | Reads it every 3 minutes. |
 
-A forecast is made again only when a result, a rating or the field changed: 10,000 simulations for a round-robin, 2,500 for
-a Swiss. The moves on the boards come from Lichess straight to the browser. The home page shows an event from 5 days before
+A forecast is made again only when a result, a rating or the field changed: 10,000 simulations for a round-robin or a match,
+2,500 for a Swiss. The moves on the boards come from Lichess straight to the browser. The home page shows an event from 5 days before
 it starts to 2 days after it ends.
+
+### What it costs
+
+Measured on 2026-12-31: a run between events takes 0.1 to 0.3 s and 40 to 160 ms of CPU, does not touch the database, and there
+are about 14,600 a month. That is about $0.10 a month on Vercel. While a round is on, Neon stays awake.
 
 Lichess answers 429 after a few quick requests and wants a minute of quiet. The job waits once, then leaves the rest for
 the next look. `LICHESS_TOKEN` raises the limit.
@@ -41,12 +50,13 @@ results. `todo` is work for a person.
 - **An event announced, not on Lichess yet**: add it with its field to `ANNOUNCED` in `lib/events/series.ts`, with FIDE IDs
   and a source. The broadcast takes over by the name in `tour`; check that name once Lichess lists the event.
 - **A playoff decided first place**: put the winner in `OVERRIDES`. Until then the page says who is level.
-- **Cut-out photos for the favorites**: the pages find a free photo by themselves (FIDE ID, Wikidata, Commons). For a cut-out
-  run `scripts/events/cutout.py` and add the credit to `lib/wrb/photos.ts`.
+- **Cut-out photos**: the pages find a free photo by themselves (FIDE ID, Wikidata, Commons) for everyone in a field of up to 20,
+  and for the first ten and the strongest of a bigger one. Photos stay in `elite_photos`, so the next event has them. The health
+  report names those near the top without a cut-out; for one run `scripts/events/cutout.py` and add the credit to `lib/wrb/photos.ts`.
 - **A new format**: extend `classify` and the simulation, and record a past event of that format as a test.
 
 ## Tests
 
-`npm test` plays the Tata Steel Masters 2026 and the Grand Swiss 2025 again, round by round, through the same code as the
+`npm test` plays the Tata Steel Masters 2026, the Grand Swiss 2025 and the World Championship 2026 again, round by round, through the same code as the
 job, and runs the health checks at every stage. `scripts/events/record.mts` records another finished event as a fixture;
 `scripts/events/calibrate.mts` fits the draw rate and the white edge in `lib/events/model.ts` to past games.

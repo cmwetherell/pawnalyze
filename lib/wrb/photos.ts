@@ -17,6 +17,7 @@ const LICENSE = {
 const BOBURSHOKH = { author: 'TheBoburshokh', authorUrl: 'https://commons.wikimedia.org/wiki/User:TheBoburshokh', ...LICENSE.by4 };
 const STEFAN = { author: 'Stefan64', authorUrl: 'https://commons.wikimedia.org/wiki/User:Stefan64', ...LICENSE.bySa3 };
 const PEETERS = { author: 'Frans Peeters', authorUrl: 'https://www.flickr.com/photos/suspeeters/', ...LICENSE.bySa2 };
+const VYSOTSKY = { author: 'Vysotsky', authorUrl: 'https://commons.wikimedia.org/wiki/User:Vysotsky', ...LICENSE.bySa4 };
 const ZHAO = { author: 'Yunfan Zhao / lichess.org', authorUrl: 'https://commons.wikimedia.org/wiki/User:Yunfanz', ...LICENSE.bySa4 };
 
 const cutout = (slug: string, file: string, alt: string, source: Pick<PhotoCredit, 'author' | 'authorUrl' | 'license' | 'licenseUrl'>): PhotoCredit => ({
@@ -49,4 +50,12 @@ export const WRB_PHOTOS: Record<number, PhotoCredit> = {
   24116068: cutout('giri', 'Anish Giri in 2025.jpg', 'Anish Giri at the board in 2025', PEETERS),
   14204118: cutout('abdusattorov', 'AbduTata2025 (cropped).jpg', 'Nodirbek Abdusattorov at the Tata Steel Masters 2025', PEETERS),
   12940690: cutout('keymer', 'Vincent Keymer in 2025.jpg', 'Vincent Keymer at the board in 2025', PEETERS),
+  1039784: cutout('van-foreest', 'Jorden van Foreest in 2024 (cropped).jpg', 'Jorden van Foreest at the board in 2024', PEETERS),
+  12521213: cutout('tabatabaei', 'AminTabatabaei23.jpg', 'M. Amin Tabatabaei at the board in 2023', { ...STEFAN, ...LICENSE.bySa4 }),
+  12539929: cutout('maghsoodloo', 'ParhamMaghsoodloo23.jpg', 'Parham Maghsoodloo at the board in 2023', STEFAN),
+  12923044: cutout('svane', 'FrederikSvane23c.jpg', 'Frederik Svane at the board in 2023', STEFAN),
+  13300474: cutout('aronian', 'LevonAronian14a.jpg', 'Levon Aronian at the board in 2014', STEFAN),
+  25092340: cutout('nihal', 'NihalSarin23.jpg', 'Nihal Sarin at the board in 2023', STEFAN),
+  30953499: cutout('woodward', 'TataSteelChess2026-10 (cropped).jpg', 'Andy Woodward at Tata Steel Chess 2026', VYSOTSKY),
+  44599790: cutout('erdogmus', 'TataSteelChess2026-37 (cropped).jpg', 'Yagiz Kaan Erdogmus at the Tata Steel Masters 2026', VYSOTSKY),
 };

@@ -23,11 +23,14 @@ export function problemsOf(record: EventRecord, forecasts: EventForecast[], now:
   const out: Problem[] = [];
   const error = (text: string) => out.push({ level: 'error', text });
   const todo = (text: string) => out.push({ level: 'todo', text });
+  const starts = Date.parse(config.startsAt);
   if (record.state === 'needs-work') { if (Date.parse(config.endsAt) > now) todo(`no page: ${record.reason}`); return out; }
-  if (record.state === 'watching') return out;
+  if (record.state === 'watching') {
+    if (starts - now < 14 * DAY && now < Date.parse(config.endsAt)) todo(`no page: ${record.reason}. If the field is announced, add it to ANNOUNCED (lib/events/series.ts)`);
+    return out;
+  }
 
   const { done, over, tied, table } = progressOf(record);
-  const starts = Date.parse(config.startsAt);
   if (record.error) error(`last pass failed: ${record.error}`);
   if (!config.tourId && starts - now < 2 * DAY && now < Date.parse(config.endsAt)) error('it is about to start and has no Lichess broadcast');
   const windows = windowsOf(config.slug, config.clock, rounds);
@@ -63,8 +66,10 @@ export function problemsOf(record: EventRecord, forecasts: EventForecast[], now:
   const off = players.filter(p => p.official && Math.abs(p.official.points - (points.get(p.fideId) ?? 0)) > (config.kind === 'swiss' ? 1 : 0));
   if (off.length > 0) error(`points differ from Lichess: ${off.map(p => `${p.name} ${points.get(p.fideId) ?? 0} here, ${p.official?.points} there`).join('; ')}`);
 
-  const faces = (latest?.odds ?? table).slice(0, 4).map(o => o.fideId);
+  // Those near the top come back at the next event, so their cut-outs are made during this one.
+  const near = players.length <= 20 ? players.length : 6;
+  const faces = [...new Set([...(latest?.odds ?? table).slice(0, near), ...(done > 0 ? table.slice(0, near) : [])].map(o => o.fideId))];
   const bare = faces.filter(id => !handmade(id));
-  if (bare.length > 0 && now < Date.parse(config.endsAt)) todo(`no cut-out photo for ${bare.map(id => `${players.find(p => p.fideId === id)?.name} (${id}${record.photos[id] ? ', Commons photo shown' : ', no photo'})`).join(', ')}`);
+  if (bare.length > 0 && now < Date.parse(config.endsAt) + 7 * DAY) todo(`no cut-out photo for ${bare.map(id => `${players.find(p => p.fideId === id)?.name} (${id}${record.photos[id] ? ', Commons photo shown' : ', no photo'})`).join(', ')}`);
   return out;
 }
