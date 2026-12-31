@@ -1,7 +1,8 @@
 /** What has to be true of an event at any time. The health route shows what is not; the recurring check acts on it. Pure. */
 import { whitePoints } from '@/lib/wrb/standings';
 import { handmade } from './photos';
-import { latestForecast, placesOpen, progressOf } from './progress';
+import { counted, hasBegun, lateOpen, placesOpen } from './lineup';
+import { latestForecast, progressOf } from './progress';
 import { dueNow, windowsOf } from './schedule';
 import type { EventForecast, EventOdds, EventRecord } from './types';
 
@@ -41,7 +42,9 @@ export function problemsOf(record: EventRecord, forecasts: EventForecast[], now:
 
   const latest = latestForecast(forecasts);
   const open = placesOpen(record);
-  if (open > 0) todo(`${open} of ${config.size} places are open. Add whoever is announced to ANNOUNCED (lib/events/series.ts)`);
+  const late = lateOpen(record);
+  if (open > 0) todo(late ? `${open} of ${config.size} players left and nobody has the place yet; the odds use a stand-in. Look for the replacement, or confirm it in WITHDRAWN (lib/events/series.ts)` : `${open} of ${config.size} places are open. Add whoever is announced to ANNOUNCED (lib/events/series.ts)`);
+  if (open > 0 && !late) { /* No odds until the field is complete. */ }
   else if (!latest) error('no forecast');
   else {
     const sum = latest.odds.reduce((a, o) => a + o.pTitle, 0);
@@ -49,7 +52,16 @@ export function problemsOf(record: EventRecord, forecasts: EventForecast[], now:
     if (latest.seq < done && !(over && tied.length > 0)) error(`the forecast is from round ${latest.seq}, ${done} are complete`);
   }
 
-  const ids = new Set(players.map(p => p.fideId));
+  if (config.listed) error(`Lichess lists ${config.listed} players, more than there are places; the field from before stays. Say who left in WITHDRAWN (lib/events/series.ts)`);
+  const c = counted(record);
+  for (const l of config.lineup ?? []) if (l.after > 0 && !l.sure && !over) todo(`${l.out.name} (${l.out.fideId}) has not played since round ${l.after} and counts as withdrawn. Confirm it with the organizer in WITHDRAWN (lib/events/series.ts), or set after: null if they are still playing`);
+  if (!over && done > 1 && config.kind !== 'match') {
+    const sat = new Set(games.filter(g => g.number === done && g.result !== null && !g.unplayed).flatMap(g => [g.whiteId, g.blackId]));
+    const missing = [...players].sort((a, b) => b.rating - a.rating).slice(0, 20).filter(p => !sat.has(p.fideId) && !c.gone.has(p.fideId));
+    if (missing.length > 0 && missing.length <= 3) todo(`no game in round ${done}: ${missing.map(p => `${p.name} (${p.fideId})`).join(', ')}. A bye, or a withdrawal?`);
+  }
+
+  const ids = new Set([...players.map(p => p.fideId), ...(config.lineup ?? []).map(l => l.out.fideId)]);
   const strangers = new Set(games.flatMap(g => [g.whiteId, g.blackId]).filter((id): id is number => id !== null && !ids.has(id)));
   if (strangers.size > 0) error(`players in games but not in the field: ${[...strangers].join(', ')}`);
   const seen = new Set<string>();
@@ -65,7 +77,8 @@ export function problemsOf(record: EventRecord, forecasts: EventForecast[], now:
     points.set(g.whiteId as number, (points.get(g.whiteId as number) ?? 0) + w);
     points.set(g.blackId as number, (points.get(g.blackId as number) ?? 0) + 1 - w);
   }
-  const off = players.filter(p => p.official && Math.abs(p.official.points - (points.get(p.fideId) ?? 0)) > (config.kind === 'swiss' ? 1 : 0));
+  // Lichess does not follow the rules on withdrawals from a round-robin.
+  const off = (config.kind !== 'swiss' && c.gone.size > 0 ? [] : players).filter(p => p.official && Math.abs(p.official.points - (points.get(p.fideId) ?? 0)) > (config.kind === 'swiss' ? 1 : 0));
   if (off.length > 0) error(`points differ from Lichess: ${off.map(p => `${p.name} ${points.get(p.fideId) ?? 0} here, ${p.official?.points} there`).join('; ')}`);
 
   // Those near the top come back at the next event, so their cut-outs are made during this one.

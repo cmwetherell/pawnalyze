@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { EventPage, formatLine } from '@/components/events/EventPage';
-import { latestForecast, placesOpen, progressOf, unitOf } from '@/lib/events/progress';
+import { lateOpen, placesOpen } from '@/lib/events/lineup';
+import { favorites, latestForecast, progressOf, unitOf } from '@/lib/events/progress';
 import { eventHref, getEvent, getEvents } from '@/lib/events/queries';
 import { formatPct } from '@/lib/format';
 import { pageMeta } from '@/lib/meta';
@@ -22,15 +23,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { config, players } = data.record;
   const { over, winner, done } = progressOf(data.record);
   const open = placesOpen(data.record);
-  if (open > 0) {
+  if (open > 0 && !lateOpen(data.record)) {
     const names = players.slice(0, 4).map(p => printName(p.name, p.fed)).join(', ');
     return pageMeta(`${config.name}: Players, Dates and Odds`, `${names} and more at the ${formatLine(config, players.length + open)} in ${config.location}. Confirmed players, dates and, once the field is complete, who wins.`, { path: eventHref(config.slug), image: 'site' });
   }
-  const top = latestForecast(data.forecasts)?.odds[0];
+  const [top] = favorites(latestForecast(data.forecasts));
   const first = players.find(p => p.fideId === (winner ?? top?.fideId));
   const name = first && printName(first.name, first.fed);
   const says = over ? (winner !== null && name ? `${name} won. ` : '') : name && top ? `${name} is the favorite at ${formatPct(top.pTitle, 0)}${done > 0 ? ` after ${unitOf(config.kind)} ${done}` : ''}. ` : '';
-  return pageMeta(`${config.name}: ${config.kind === 'match' ? (over ? 'Result and Games' : 'Live Odds and Games') : over ? 'Results and Standings' : 'Live Odds and Standings'}`, `${says}${formatLine(config, players.length)}: every game${config.kind === 'match' ? '' : ', the standings,'} and who wins, from simulations after every ${unitOf(config.kind)}.`, { path: eventHref(config.slug), image: 'site' });
+  return pageMeta(`${config.name}: ${config.kind === 'match' ? (over ? 'Result and Games' : 'Live Odds and Games') : over ? 'Results and Standings' : 'Live Odds and Standings'}`, `${says}${formatLine(config, players.length + open)}: every game${config.kind === 'match' ? '' : ', the standings,'} and who wins, from simulations after every ${unitOf(config.kind)}.`, { path: eventHref(config.slug), image: 'site' });
 }
 
 export default async function Page({ params }: Props) {

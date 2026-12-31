@@ -101,5 +101,11 @@ export const ANNOUNCED: Announced[] = [
 /** What a broadcast cannot say, by slug: the winner of a playoff, or a wrong guess put right. */
 export const OVERRIDES: Record<string, Partial<EventConfig>> = {};
 
+/**
+ * Players who left, by slug, confirmed by the organizer. `after` is the last round they played: 0 before the event, with
+ * `in` for the replacement; null for someone who is still playing whatever Lichess shows.
+ */
+export const WITHDRAWN: Record<string, { fideId: number; after: number | null; in?: Announced['field'][number] }[]> = {};
+
 /** Changes with every edit of the announced events, so that a new one gets its page right after the deployment. */
-export const announcedKey = (): string => JSON.stringify(ANNOUNCED.map(a => [a.config, a.field.map(f => f.fideId)]));
+export const announcedKey = (): string => JSON.stringify([ANNOUNCED.map(a => [a.config, a.field.map(f => f.fideId)]), WITHDRAWN, OVERRIDES]);

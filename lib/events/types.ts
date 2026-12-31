@@ -31,8 +31,29 @@ export interface EventConfig {
   playoff: boolean;
   /** Lichess broadcast; null until it is listed. */
   tourId: string | null;
-  /** FIDE ID, where the games alone do not name the winner (a playoff). */
+  /** Lichess has had the whole field once: from then on its list is the one that counts. */
+  taken?: boolean;
+  /** Players on Lichess's list when they are more than the event has places. */
+  listed?: number;
+  lineup?: LineupChange[];
+  /** FIDE ID, where the games alone do not name the winner (a playoff, a match that was broken off). */
   winner: number | null;
+}
+
+interface Person { fideId: number; name: string; title: string | null; fed: string; rating: number }
+/** Someone who left the event. */
+export interface LineupChange {
+  /** When the site noticed. */
+  at: string;
+  out: Person;
+  /** Who has the place now. */
+  in: Person | null;
+  /** The last round they played; 0 before the event began. */
+  after: number;
+  /** Rounds over when it was noticed: the odds made before that stay as they were. */
+  seen: number;
+  /** Confirmed by hand; otherwise it is only what Lichess shows. */
+  sure: boolean;
 }
 
 export type EventPhoto = PhotoCredit & { cutout?: boolean };

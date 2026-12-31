@@ -6,7 +6,8 @@ import { finishedOdds } from './checks';
 import { classify, isCandidate, isElite, isMatch, type Tour } from './eligibility';
 import { eventModel } from './model';
 import { handmade } from './photos';
-import { placesOpen, progressOf } from './progress';
+import { counted, fieldFrom, lateOpen, lineupOf, placesOpen, standIns } from './lineup';
+import { progressOf } from './progress';
 import { fideRatings, ratedAs, type FideRatings } from './ratings';
 import { ANNOUNCED, OVERRIDES, type Announced } from './series';
 import { SIMS, forecastEvent } from './simulate';
@@ -25,6 +26,9 @@ const AHEAD = 21 * DAY;
 export const SETTLES = 3 * DAY;
 /** Broadcasts whose field is known and not elite, so that nobody asks for them twice a day. */
 const PASSED_OVER = 'passed-over';
+/** In the last two days before an event its field is compared more often: players are replaced late. */
+const LAST_DAYS = 2 * DAY;
+const LATE_LOOK = 3 * 3_600_000;
 
 export interface SyncDeps {
   source: EventSource;
@@ -94,7 +98,8 @@ async function announce(a: Announced, ratings: FideRatings, report: EventReport,
   if (old?.config.tourId || deps.now > Date.parse(a.config.endsAt)) return;
   // Once it has begun the ratings are those it began with.
   const players = old && deps.now > Date.parse(a.config.startsAt) ? old.players : fieldOf(a, ratings);
-  const record: EventRecord = { ...(old ?? blank({ ...a.config, tourId: null, winner: null })), config: withOverrides({ ...a.config, tourId: null, winner: null }), state: 'published', players };
+  const record: EventRecord = { ...(old ?? blank({ ...a.config, tourId: null, winner: null })), config: withOverrides({ ...a.config, tourId: null, winner: null, lineup: old?.config.lineup }), state: 'published', players };
+  Object.assign(record, { players: fieldFrom(record, players, null).players });
   await finish(record, old, report, deps);
 }
 
@@ -117,7 +122,7 @@ async function adopt(listed: Tour, known: EventRecord[], ratings: FideRatings, r
   await pause();
   const read = await source.tour(id);
   const { config, state, reason } = classify(read.tour, { rounds: read.rounds.length, players: field.length });
-  if (old) { config.slug = old.config.slug; config.name = old.config.name; config.winner = old.config.winner; }
+  if (old) Object.assign(config, { slug: old.config.slug, name: old.config.name, winner: old.config.winner, size: old.config.size, lineup: old.config.lineup, taken: old.config.taken });
   report.slug = config.slug;
   // An announced event says what the broadcast leaves out.
   const announced = ANNOUNCED.find(a => a.config.slug === config.slug);
@@ -126,9 +131,20 @@ async function adopt(listed: Tour, known: EventRecord[], ratings: FideRatings, r
   const record: EventRecord = { ...(old ?? blank(config)), config: withOverrides(config), state, reason, rounds: read.rounds };
 
   // Until Lichess has the whole field, the announced one stays, and so does its page.
-  const whole = !announced || field.length >= (said?.size ?? announced.field.length) || (now > Date.parse(config.startsAt) && field.length >= announced.field.length);
-  if (!whole) record.players = fieldOf(announced, ratings);
-  else if (field.length >= 2) record.players = merge(field, state === 'published');
+  const whole = !announced || old?.config.taken || field.length >= (said?.size ?? announced.field.length) || (now > Date.parse(config.startsAt) && field.length >= announced.field.length);
+  if (!whole) {
+    record.players = fieldOf(announced, ratings);
+    record.players = fieldFrom(record, record.players, null).players;
+  }
+  else if (field.length >= 2) {
+    // The pairings of a round-robin tell who plays when the list has too many.
+    if (state === 'published' && config.kind !== 'swiss') {
+      await pause();
+      record.games = keepOrder(await source.games(id, read.rounds));
+    }
+    takeField(record, merge(field, state === 'published'), old);
+    if (announced) record.config.taken = true;
+  }
   if (whole && record.state === 'published' && (config.kind === 'match' ? record.players.length !== 2 : record.players.length < 4)) {
     record.state = 'watching';
     record.reason = 'the field is not known yet';
@@ -137,15 +153,10 @@ async function adopt(listed: Tour, known: EventRecord[], ratings: FideRatings, r
   // The field of a round-robin says how many rounds there are; a mismatch means someone is missing.
   if (whole && record.state === 'published' && config.kind === 'round-robin') {
     const n = record.players.length;
-    if ((n % 2 ? n : n - 1) * config.cycles !== config.rounds) {
-      if (old?.state === 'published' && old.players.length > n) record.players = old.players;
-      else if (old?.state !== 'published') { record.state = 'watching'; record.reason = `${n} players known for ${config.rounds} rounds`; }
-    }
+    if ((n % 2 ? n : n - 1) * config.cycles !== config.rounds && old?.state !== 'published') { record.state = 'watching'; record.reason = `${n} players known for ${config.rounds} rounds`; }
   }
   if (record.state === 'published') {
-    await pause();
-    if (config.kind !== 'swiss') record.games = keepOrder(await source.games(id, read.rounds));
-    else record.games = await catchUp(record, record.games, deps, now);
+    if (config.kind === 'swiss') { await pause(); record.games = await catchUp(record, record.games, deps, now); }
     applyOfficial(record, field, old);
   }
   await finish(record, old ?? null, report, deps, read.others);
@@ -167,7 +178,7 @@ export async function syncEvents(slugs: string[], deps: SyncDeps): Promise<Event
       record.games = await catchUp(record, old.games, deps, deps.now);
       await deps.pause();
       const field = await deps.source.field(old.config.tourId);
-      if (field.length >= old.players.length) record.players = merge(field, true);
+      if (field.length >= 2 && (!old.config.size || old.config.taken || field.length >= old.config.size)) takeField(record, merge(field, true), old);
       applyOfficial(record, field, old);
       await finish(record, old, report, deps, read.others);
     } catch (err) {
@@ -184,7 +195,8 @@ async function catchUp(record: EventRecord, stored: WrbGame[], deps: SyncDeps, n
   let games = stored.filter(g => record.rounds.some(r => r.roundId === g.roundId));
   for (const round of record.rounds) {
     const begun = round.status !== 'scheduled' || (round.startsAt !== null && Date.parse(round.startsAt) - 20 * 60_000 <= now);
-    const own = games.filter(g => g.roundId === round.roundId);
+    // A game that will never be played is not waited for.
+    const own = counted({ ...record, games: games.filter(g => g.roundId === round.roundId) }).shown;
     if (!begun || (own.length > 0 && own.every(g => g.result !== null))) continue;
     if (Date.now() > deps.stopAt) break;
     await deps.pause();
@@ -192,6 +204,13 @@ async function catchUp(record: EventRecord, stored: WrbGame[], deps: SyncDeps, n
     if (read.length > 0) games = [...games.filter(g => g.roundId !== round.roundId), ...read];
   }
   return keepOrder(games);
+}
+
+/** The players of the event from Lichess's list, and what the list says about its size. */
+function takeField(record: EventRecord, list: WrbPlayer[], old: EventRecord | undefined): void {
+  const { players, size, listed } = fieldFrom(record, list, old);
+  record.players = players;
+  record.config = { ...record.config, size, listed };
 }
 
 const keepOrder = (games: WrbGame[]) => [...games].sort((a, b) => a.number - b.number || a.board - b.board);
@@ -224,15 +243,21 @@ async function finish(record: EventRecord, old: EventRecord | null, report: Even
   const playoff = others.filter(o => /tie-?break|play-?off/i.test(o));
   if (playoff.length > 0) report.notes.push(`also on Lichess: ${playoff.join(', ')}`);
   if (record.state === 'published') {
+    record.config = { ...record.config, lineup: lineupOf(record, old, deps.now) };
+    const left = Date.parse(record.config.startsAt) - deps.now;
+    if (left > 0 && left < LAST_DAYS + DISCOVER_EVERY) report.lookAgain = left <= LAST_DAYS ? deps.now + LATE_LOOK : deps.now + left - LAST_DAYS;
     report.forecasts = await forecastMissing(record, deps);
     await addPhotos(record, old, report, deps);
   }
   record.syncedAt = new Date(deps.now).toISOString();
   record.error = null;
-  const face = (r: EventRecord | null) => r && JSON.stringify([r.config, r.state, r.players, r.rounds, r.games, r.photos]);
+  const face = (r: EventRecord | null) => r && sorted([r.config, r.state, r.players, r.rounds, r.games, r.photos]);
   report.changed = report.forecasts.length > 0 || face(record) !== face(old);
   await deps.store.put(record);
 }
+
+/** The database gives back the keys of an object in an order of its own. */
+const sorted = (v: unknown) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
 
@@ -245,8 +270,9 @@ function stateAt(record: EventRecord, seq: number, done: number): WrbGame[] {
 
 /** A forecast after every round, the past ones too, and one that follows the round being played. Made again when a result, a rating or the field changes. */
 async function forecastMissing(record: EventRecord, { store, stopAt }: SyncDeps): Promise<number[]> {
-  const { config, players, games } = record;
-  if (placesOpen(record) > 0) {
+  const { config, games } = record;
+  const late = lateOpen(record);
+  if (placesOpen(record) > 0 && !late) {
     // Odds against nobody say nothing; those of a field that has lost a player are wrong.
     for (const f of await store.forecasts(config.slug)) await store.dropForecast(config.slug, f.seq);
     return [];
@@ -256,18 +282,20 @@ async function forecastMissing(record: EventRecord, { store, stopAt }: SyncDeps)
   const partial = !over && games.some(g => g.number > done && g.result !== null);
   if (!partial && have.has(LIVE_SEQ)) await store.dropForecast(config.slug, LIVE_SEQ);
   const seqs = [...(partial ? [LIVE_SEQ] : []), ...Array.from({ length: done + 1 }, (_, i) => done - i)];
-  const field = players.map(p => `${p.fideId}:${p.rating}`).sort().join();
   const model = eventModel(config);
   const made: number[] = [];
   for (const seq of seqs) {
     if (Date.now() > stopAt) break;
-    const known = stateAt(record, seq, done);
+    const c = counted({ ...record, games: stateAt(record, seq, done) }, seq);
+    const known = c.games;
+    const players = late ? [...c.players, ...standIns(record)] : c.players;
+    const field = players.map(p => `${p.fideId}:${p.rating}`).sort().join() + (c.gone.size > 0 ? `;${[...c.gone].sort().join()}` : '');
     const basis = hash(JSON.stringify([MODEL_VERSION, model, config.rounds, config.cycles, config.spots?.n, config.playoff, field, seq === done && over ? config.winner : 0, known.map(g => [g.whiteId, g.blackId, g.result, g.number])]));
     if (have.get(seq) === basis) continue;
     const sims = SIMS[config.kind];
     const through = Math.min(seq, done);
     // The end is a fact, not a forecast.
-    const odds = seq === done && over ? finishedOdds(record) : forecastEvent({ config, players: players.map(p => (through === done ? p : { ...p, official: null })), games: known, done: through, model, sims });
+    const odds = seq === done && over ? finishedOdds(record) : forecastEvent({ config, players: players.map(p => (through === done && c.gone.size === 0 ? p : { ...p, official: null })), games: known, done: through, model, gone: c.gone, sims });
     if (odds === null) continue;
     await store.putForecast(config.slug, { seq, basis, sims, odds });
     made.push(seq);

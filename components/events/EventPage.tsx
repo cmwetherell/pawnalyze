@@ -1,9 +1,11 @@
 import Link from 'next/link';
 
 import { LineChart } from '@/components/charts/LineChart';
+import { Container } from '@/components/layout/Container';
 import { Page } from '@/components/layout/Page';
 import { PageHead } from '@/components/layout/PageHead';
 import { Section } from '@/components/layout/Section';
+import { Callout } from '@/components/ui/Callout';
 import { Explainer } from '@/components/ui/Explainer';
 import { Flag } from '@/components/ui/Flag';
 import { LocalTime } from '@/components/ui/LocalTime';
@@ -15,7 +17,8 @@ import { TextLink } from '@/components/ui/TextLink';
 import { BlitzLive } from '@/components/wrb/BlitzLive';
 import { StandingsTable } from '@/components/wrb/StandingsTable';
 import { eventModel } from '@/lib/events/model';
-import { forecastLabel, historyOf, latestForecast, placesOpen, progressOf, unitOf, type Progress } from '@/lib/events/progress';
+import { favorites, forecastLabel, historyOf, latestForecast, progressOf, unitOf, type Progress } from '@/lib/events/progress';
+import { counted, lateOpen, lineupNotes, placesOpen } from '@/lib/events/lineup';
 import { eventHref, type EventData } from '@/lib/events/queries';
 import { SIMS } from '@/lib/events/simulate';
 import { LIVE_SEQ, type EventForecast, type EventRecord } from '@/lib/events/types';
@@ -47,16 +50,20 @@ export function EventPage({ record, forecasts }: EventData) {
   const byId = new Map(players.map(p => [p.fideId, p]));
   const latest = latestForecast(forecasts);
   const champion = winner === null ? undefined : byId.get(winner);
-  const favorite = latest?.odds[0] && byId.get(latest.odds[0].fideId);
-  const chance = latest?.odds[0] ? formatPct(latest.odds[0].pTitle, 0) : '';
+  const [top] = favorites(latest);
+  const favorite = top && byId.get(top.fideId);
+  const chance = top ? formatPct(top.pTitle, 0) : '';
 
   const match = config.kind === 'match';
-  const open = placesOpen(record);
-  const size = players.length + open;
+  const places = placesOpen(record);
+  const size = players.length + places;
+  // One or two late vacancies do not take the odds away.
+  const open = lateOpen(record) ? 0 : places;
+  const { gone, void: none } = counted(record);
   const unit = unitOf(config.kind);
   const scoreOf = (s: (typeof table)[number] | undefined) => formatPoints(s?.points ?? 0) || '0';
   const status = over ? { text: 'Finished', done: true } : live ? { text: 'Live', live: true } : done > 0 ? { text: `After ${unit} ${done} of ${config.rounds}` } : { text: 'Upcoming' };
-  const level = table.filter(s => s.points === table[0]?.points);
+  const level = table.filter(s => s.points === table[0]?.points && !none.has(s.fideId));
   const lead = champion && match ? `${nameOf(champion)} won the match${table[0].points === table[1]?.points ? ' in a playoff' : ''}, ${scoreOf(table[0])}–${scoreOf(table[1])} after ${done} games.` : champion ? `${nameOf(champion)} won with ${formatPoints(table[0].points)} points from ${config.rounds} rounds.`
     : over ? `${list(tied.map(id => nameOf(byId.get(id) as WrbPlayer)))} finished level on ${formatPoints(table[0].points)} points.${match ? '' : ' A playoff decides.'}`
       : done > 0 ? (
@@ -69,7 +76,7 @@ export function EventPage({ record, forecasts }: EventData) {
           : favorite ? `${nameOf(favorite)} is the favorite before ${unit} 1, at ${chance}.` : undefined;
   // Nobody is a favorite before the field is complete.
   const faces = open > 0 ? [] : facesOf(latest, progress);
-  const others = players.length <= SMALL_FIELD ? (over || !latest ? table : latest.odds).map(o => o.fideId).filter(id => !faces.includes(id)) : [];
+  const others = players.length <= SMALL_FIELD ? (over || !latest ? table : favorites(latest)).map(o => o.fideId).filter(id => !faces.includes(id)) : [];
 
   return (
     <Page kind="dashboard">
@@ -87,6 +94,7 @@ export function EventPage({ record, forecasts }: EventData) {
           ...(config.website ? [<TextLink key="site" tap href={config.website}>Official site</TextLink>] : []),
         ]}
       />
+      <LineupNotes record={record} open={places - open} />
       {match && <Section id="match" label="The match" layout="plain" rule={false}><MatchFaces record={record} progress={progress} forecast={latest} variant="hero" /></Section>}
       {!match && faces.length > 2 && (
         <Section id="contenders" rule={false} title={over ? 'The final table' : 'The favorites'} finding={over || !latest ? undefined : `Chance to win the event. ${forecastLabel(latest.seq, done, config.kind)}.`}>
@@ -108,7 +116,7 @@ export function EventPage({ record, forecasts }: EventData) {
           finding={config.spots ? `The first ${config.spots.n} win ${config.spots.label}.` : undefined}
           note={`Results from Lichess. Players level on points are in the order of ${config.kind === 'swiss' ? 'Lichess’s table' : 'their Sonneborn-Berger score'}, which can differ from the official one.`}
         >
-          <StandingsTable base={href} rows={table} label="Standings" first={FIRST_PLACES} medals={over && winner !== null} qualify={config.spots?.n} tiebreak={config.kind === 'swiss' ? 'Buchholz' : 'S-B'} />
+          <StandingsTable base={href} rows={table} label="Standings" first={FIRST_PLACES} medals={over && winner !== null} qualify={config.spots?.n} tiebreak={config.kind === 'swiss' ? 'Buchholz' : 'S-B'} out={gone} uncounted={none} />
         </Section>
       )}
       <Schedule rounds={over ? [] : rounds} unit={unit} />
@@ -120,9 +128,30 @@ export function EventPage({ record, forecasts }: EventData) {
 
 interface PartProps { record: EventRecord; progress: Progress; byId: Map<number, WrbPlayer> }
 
+/** Who left and who came in, with the day the site saw it. */
+function LineupNotes({ record, open }: { record: EventRecord; open: number }) {
+  const notes = lineupNotes(record);
+  if (notes.length === 0) return null;
+  const base = eventHref(record.config.slug);
+  return (
+    <Container className="mb-8">
+      <Callout role="note">
+        {notes.map(n => (
+          <p key={`${n.at}${n.outs.join()}`} className="type-small">
+            <span className="text-ink-2"><LocalTime iso={n.at} format="day" />: </span>{n.text}
+            {n.ins.map(p => <span key={p.fideId}> <TextLink href={`${base}/players/${p.fideId}`}>See {p.name}</TextLink></span>)}
+          </p>
+        ))}
+        {open > 0 && <p className="type-small text-ink-2">Until {open > 1 ? 'the replacements are' : 'a replacement is'} named, the odds count a player of the field’s average rating in {open > 1 ? 'each empty place' : 'the empty place'}.</p>}
+      </Callout>
+    </Container>
+  );
+}
+
 function Odds({ record: { config }, forecast, progress: { done, table }, byId }: PartProps & { forecast: EventForecast }) {
   const rows = config.kind === 'swiss' ? forecast.odds.slice(0, FIRST_PLACES) : forecast.odds;
-  const [a, b] = rows.map(o => byId.get(o.fideId));
+  const [first, second] = favorites(forecast);
+  const [a, b] = [first, second].map(o => o && byId.get(o.fideId));
   const place = new Map(table.map(s => [s.fideId, s]));
   const href = eventHref(config.slug);
   return (
@@ -130,8 +159,8 @@ function Odds({ record: { config }, forecast, progress: { done, table }, byId }:
       id="odds" title="Who wins"
       finding={a && (
         <>
-          <strong className="font-medium text-ink">{nameOf(a)} wins {formatPct(rows[0].pTitle, 0)} of the simulations</strong>
-          {b && <>, {nameOf(b)} {formatPct(rows[1].pTitle, 0)}</>}. {forecastLabel(forecast.seq, done, config.kind)}, {forecast.sims.toLocaleString('en-US')} simulations.
+          <strong className="font-medium text-ink">{nameOf(a)} wins {formatPct(first.pTitle, 0)} of the simulations</strong>
+          {b && <>, {nameOf(b)} {formatPct(second.pTitle, 0)}</>}. {forecastLabel(forecast.seq, done, config.kind)}, {forecast.sims.toLocaleString('en-US')} simulations.
         </>
       )}
       note="Updated while a round is played, as its games end."
@@ -151,7 +180,17 @@ function Odds({ record: { config }, forecast, progress: { done, table }, byId }:
         <TBody>
           {rows.map(o => {
             const p = byId.get(o.fideId);
-            if (!p) return null;
+            if (!p && o.fideId > 0) return null;
+            if (!p) return (
+              <Tr key={o.fideId}>
+                <Td header muted>To be announced</Td>
+                <Td align="right" priority={2} muted>–</Td>
+                <Td align="right" priority={2}>{o.points.toFixed(1)}</Td>
+                <Td align="right">{formatPct(o.pTop, 0)}</Td>
+                <Td align="right" className="font-medium">{formatPct(o.pTitle)}</Td>
+                <Td priority={3}><Meter value={o.pTitle} max={Math.max(0.5, rows[0].pTitle)} /></Td>
+              </Tr>
+            );
             return (
               <Tr key={o.fideId} href={`${href}/players/${o.fideId}`}>
                 <Td header lead={<Flag code={p.fed} decorative />}><Link href={`${href}/players/${o.fideId}`} prefetch={false}>{nameOf(p)}</Link></Td>
@@ -174,7 +213,7 @@ function History({ record: { config }, forecasts, progress: { done, winner }, by
   if (forecasts.length < 3) return null;
   const value = (f: EventForecast, id: number) => f.odds.find(o => o.fideId === id)?.pTitle ?? 0;
   const last = forecasts[forecasts.length - 1];
-  const ids = [...new Set(forecasts.flatMap(f => f.odds.map(o => o.fideId)))];
+  const ids = [...new Set(forecasts.flatMap(f => favorites(f).map(o => o.fideId)))];
   const peak = new Map(ids.map(id => [id, Math.max(...forecasts.map(f => value(f, id)))]));
   // The likeliest now, then those who once were.
   const shown = ids.sort((a, b) => value(last, b) - value(last, a) || (peak.get(b) as number) - (peak.get(a) as number)).slice(0, CHART_LINES);

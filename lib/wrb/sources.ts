@@ -66,6 +66,7 @@ export function parseGames(pgn: string, rounds: WrbRound[]): WrbGame[] {
       gameId, roundId, stage: round.stage, number, board,
       whiteId: Number(h.WhiteFideId) || null, blackId: Number(h.BlackFideId) || null, whiteName: h.White, blackName: h.Black,
       result: RESULTS.has(h.Result) ? h.Result as WrbResult : null,
+      ...(RESULTS.has(h.Result) && !/^\s*1\.\s*\S/m.test(text.replace(/^\[.*$/gm, '')) && { unplayed: true as const }),
     }];
   });
 }
