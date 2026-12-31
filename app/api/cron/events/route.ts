@@ -2,8 +2,9 @@ import { revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse, connection } from 'next/server';
 
 import { findPhotos } from '@/lib/events/photos';
-import { DISCOVERED, EVENTS_TAG, NEXT_LOOK, SCHEDULE_TAG, eventTag, getSchedule } from '@/lib/events/queries';
+import { ANNOUNCED_SEEN, DISCOVERED, EVENTS_TAG, NEXT_LOOK, SCHEDULE_TAG, eventTag, getSchedule } from '@/lib/events/queries';
 import { dueNow } from '@/lib/events/schedule';
+import { announcedKey } from '@/lib/events/series';
 import { lichessSource, patient } from '@/lib/events/source';
 import { ensureTables, neonStore } from '@/lib/events/store';
 import { SETTLES, discover, nextLook, syncEvents, type EventReport, type SyncDeps } from '@/lib/events/sync';
@@ -42,6 +43,7 @@ export async function GET(req: NextRequest) {
     let reports: EventReport[];
     if (looking) {
       await ensureTables();
+      await neonStore.putMeta(ANNOUNCED_SEEN, announcedKey());
       try {
         reports = await discover(deps);
       } catch (err) {

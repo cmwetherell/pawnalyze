@@ -46,6 +46,7 @@ export class Replay implements EventSource {
     }));
     return { tour: this.fixture.tour, rounds, others: [] };
   }
+  async rating() { this.asked++; return { title: 'GM', classical: 2700, rapid: 2650, blitz: null }; }
   async games(_id: string, _rounds: WrbRound[], only?: WrbRound) { this.asked++; return this.visible(this.robin).filter(g => !only || g.roundId === only.roundId); }
   async field(): Promise<FieldEntry[]> {
     this.asked++;

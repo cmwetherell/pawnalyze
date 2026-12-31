@@ -15,8 +15,9 @@ import { TextLink } from '@/components/ui/TextLink';
 import { BlitzLive } from '@/components/wrb/BlitzLive';
 import { StandingsTable } from '@/components/wrb/StandingsTable';
 import { eventModel } from '@/lib/events/model';
-import { forecastLabel, historyOf, latestForecast, progressOf, unitOf, type Progress } from '@/lib/events/progress';
+import { forecastLabel, historyOf, latestForecast, placesOpen, progressOf, unitOf, type Progress } from '@/lib/events/progress';
 import { eventHref, type EventData } from '@/lib/events/queries';
+import { SIMS } from '@/lib/events/simulate';
 import { LIVE_SEQ, type EventForecast, type EventRecord } from '@/lib/events/types';
 import { formatPct } from '@/lib/format';
 import { seriesTone } from '@/lib/theme/tones';
@@ -50,6 +51,8 @@ export function EventPage({ record, forecasts }: EventData) {
   const chance = latest?.odds[0] ? formatPct(latest.odds[0].pTitle, 0) : '';
 
   const match = config.kind === 'match';
+  const open = placesOpen(record);
+  const size = players.length + open;
   const unit = unitOf(config.kind);
   const scoreOf = (s: (typeof table)[number] | undefined) => formatPoints(s?.points ?? 0) || '0';
   const status = over ? { text: 'Finished', done: true } : live ? { text: 'Live', live: true } : done > 0 ? { text: `After ${unit} ${done} of ${config.rounds}` } : { text: 'Upcoming' };
@@ -62,8 +65,10 @@ export function EventPage({ record, forecasts }: EventData) {
           {favorite && <> {nameOf(favorite)} is the favorite, at {chance}.</>}
         </>
       )
-        : favorite ? `${nameOf(favorite)} is the favorite before ${unit} 1, at ${chance}.` : undefined;
-  const faces = facesOf(latest, progress);
+        : open > 0 ? `${players.length} of the ${size} players are confirmed so far. The odds come once the field is complete.`
+          : favorite ? `${nameOf(favorite)} is the favorite before ${unit} 1, at ${chance}.` : undefined;
+  // Nobody is a favorite before the field is complete.
+  const faces = open > 0 ? [] : facesOf(latest, progress);
   const others = players.length <= SMALL_FIELD ? (over || !latest ? table : latest.odds).map(o => o.fideId).filter(id => !faces.includes(id)) : [];
 
   return (
@@ -73,7 +78,7 @@ export function EventPage({ record, forecasts }: EventData) {
         status={<Tag tone={status.live ? 'live' : 'neutral'} icon={status.done ? 'check' : undefined}>{status.text}</Tag>}
         lead={lead} foldLead
         facts={[
-          formatLine(config, players.length),
+          formatLine(config, size),
           ...(config.kind === 'swiss' ? [`${players.length} players`] : []),
           ...(config.location ? [config.location] : []),
           <span key="dates"><LocalTime iso={config.startsAt} format="day" /> to <LocalTime iso={config.endsAt} format="day" /></span>,
@@ -89,7 +94,7 @@ export function EventPage({ record, forecasts }: EventData) {
         </Section>
       )}
       {others.length > 0 && (
-        <Section id="field" rule={false} title={over ? 'The rest of the field' : 'Up against them'}>
+        <Section id="field" rule={false} title={open > 0 ? 'Confirmed players' : over ? 'The rest of the field' : 'Up against them'} finding={open > 0 ? `${open} more to be announced.` : undefined}>
           <EventField record={record} progress={progress} forecast={latest} ids={others} />
         </Section>
       )}
@@ -107,7 +112,7 @@ export function EventPage({ record, forecasts }: EventData) {
         </Section>
       )}
       <Schedule rounds={over ? [] : rounds} unit={unit} />
-      <Method record={record} sims={latest?.sims ?? 0} />
+      <Method record={record} sims={latest?.sims ?? SIMS[config.kind]} />
       <EventPhotoCredits record={record} ids={[...faces, ...others]} />
     </Page>
   );

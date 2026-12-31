@@ -70,7 +70,7 @@ export function EventField({ record, progress, forecast, ids }: EventFacesProps 
               : <div className="relative aspect-square md:aspect-[1/1.1]"><span className={cn('absolute inset-x-0 bottom-0 top-[13%] grid place-items-center', field)}><Flag code={s.player.fed} size="xl" decorative /></span></div>}
             <div className="border-t-2 border-rule pt-2 type-small">
               <Link href={`${eventHref(record.config.slug)}/players/${id}`} prefetch={false} className="font-medium text-ink after:absolute after:inset-0 group-hover/place:underline">{name}</Link>
-              <p className="text-ink-2 tnum">{progress.over ? `${ordinal(s.rank)}, ${formatPoints(s.points) || '0'} points` : `${formatPct(chance.get(id) ?? 0, 0)} to win`}</p>
+              <p className="text-ink-2 tnum">{progress.over ? `${ordinal(s.rank)}, ${formatPoints(s.points) || '0'} points` : forecast ? `${formatPct(chance.get(id) ?? 0, 0)} to win` : `Rating ${s.player.rating}`}</p>
             </div>
           </li>
         )];

@@ -10,11 +10,15 @@ const LICHESS = 'https://lichess.org';
 export interface FieldEntry extends WrbPlayer { score: number | null; played: number; rank: number | null }
 export interface TourRead { tour: Tour; rounds: WrbRound[]; /** Rounds that are not "Round 5": playoffs, mostly. */ others: string[] }
 
+export interface FideRating { title: string | null; classical: number | null; rapid: number | null; blitz: number | null }
+
 export interface EventSource {
   /** Big broadcasts, coming and current. */
   tours(): Promise<Tour[]>;
   tour(id: string): Promise<TourRead>;
   field(id: string): Promise<FieldEntry[]>;
+  /** What the newest FIDE list says of one player; null where they have no rating. */
+  rating(fideId: number): Promise<FideRating>;
   /** One round, or all of them. */
   games(id: string, rounds: WrbRound[], only?: WrbRound): Promise<WrbGame[]>;
 }
@@ -53,6 +57,10 @@ export const lichessSource: EventSource = {
   tours: async () => (await get('/api/broadcast?nb=100', 'application/x-ndjson')).split('\n').filter(Boolean).map(l => (JSON.parse(l) as { tour: Tour }).tour),
   tour: async id => parseTour(JSON.parse(await get(`/api/broadcast/${id}`, 'application/json')) as { tour: Tour; rounds?: RoundJson[] }),
   field: async id => parseField(JSON.parse(await get(`/broadcast/${id}/players`, 'application/json')) as PlayerJson[]),
+  rating: async fideId => {
+    const p = JSON.parse(await get(`/api/fide/player/${fideId}`, 'application/json')) as { title?: string; standard?: number; rapid?: number; blitz?: number };
+    return { title: p.title ?? null, classical: p.standard ?? null, rapid: p.rapid ?? null, blitz: p.blitz ?? null };
+  },
   games: async (id, rounds, only) => parseEventGames(await get(`/api/broadcast/${only ? `round/${only.roundId}` : id}.${PGN}`, 'application/x-chess-pgn', 60_000), rounds),
 };
 
@@ -60,7 +68,7 @@ export const lichessSource: EventSource = {
 const QUIET_MS = 62_000;
 const limited = (err: unknown) => err instanceof Error && /HTTP 429/.test(err.message);
 
-/** Asks once more after a minute of quiet when Lichess says there were too many requests, if there is time for it. */
+/** Asks once more after a minute of quiet when Lichess says there were too many requests, if there is time for it. A rating can wait for the next look. */
 export function patient(source: EventSource, stopAt: number): EventSource {
   const twice = <A extends unknown[], T>(ask: (...args: A) => Promise<T>) => async (...args: A): Promise<T> => {
     try {
@@ -71,5 +79,5 @@ export function patient(source: EventSource, stopAt: number): EventSource {
       return ask(...args);
     }
   };
-  return { tours: twice(source.tours), tour: twice(source.tour), field: twice(source.field), games: twice(source.games) };
+  return { tours: twice(source.tours), tour: twice(source.tour), field: twice(source.field), rating: source.rating, games: twice(source.games) };
 }

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { EventPage, formatLine } from '@/components/events/EventPage';
-import { latestForecast, progressOf, unitOf } from '@/lib/events/progress';
+import { latestForecast, placesOpen, progressOf, unitOf } from '@/lib/events/progress';
 import { eventHref, getEvent, getEvents } from '@/lib/events/queries';
 import { formatPct } from '@/lib/format';
 import { pageMeta } from '@/lib/meta';
@@ -21,6 +21,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!data) return { title: 'Event not found | Pawnalyze' };
   const { config, players } = data.record;
   const { over, winner, done } = progressOf(data.record);
+  const open = placesOpen(data.record);
+  if (open > 0) {
+    const names = players.slice(0, 4).map(p => printName(p.name, p.fed)).join(', ');
+    return pageMeta(`${config.name}: Players, Dates and Odds`, `${names} and more at the ${formatLine(config, players.length + open)} in ${config.location}. Confirmed players, dates and, once the field is complete, who wins.`, { path: eventHref(config.slug), image: 'site' });
+  }
   const top = latestForecast(data.forecasts)?.odds[0];
   const first = players.find(p => p.fideId === (winner ?? top?.fideId));
   const name = first && printName(first.name, first.fed);
