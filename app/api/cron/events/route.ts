@@ -2,11 +2,11 @@ import { revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse, connection } from 'next/server';
 
 import { findPhotos } from '@/lib/events/photos';
-import { DISCOVERED, EVENTS_TAG, SCHEDULE_TAG, eventTag, getSchedule } from '@/lib/events/queries';
-import { DISCOVER_EVERY, dueNow } from '@/lib/events/schedule';
+import { DISCOVERED, EVENTS_TAG, NEXT_LOOK, SCHEDULE_TAG, eventTag, getSchedule } from '@/lib/events/queries';
+import { dueNow } from '@/lib/events/schedule';
 import { lichessSource, patient } from '@/lib/events/source';
 import { ensureTables, neonStore } from '@/lib/events/store';
-import { discover, syncEvents, type EventReport, type SyncDeps } from '@/lib/events/sync';
+import { discover, nextLook, syncEvents, type EventReport, type SyncDeps } from '@/lib/events/sync';
 
 export const maxDuration = 300;
 
@@ -28,10 +28,10 @@ export async function GET(req: NextRequest) {
 
   const now = Date.now();
   try {
-    const { windows, discoveredAt } = await getSchedule();
+    const { windows, lookAt } = await getSchedule();
     const due = dueNow(windows, now);
     // A round being played goes first: new events can wait until it is over.
-    const looking = due.length === 0 && now - discoveredAt > DISCOVER_EVERY;
+    const looking = due.length === 0 && now >= lookAt;
     if (due.length === 0 && !looking) return NextResponse.json({ idle: true });
 
     const stopAt = now + (looking ? DISCOVER_BUDGET_MS : LIVE_BUDGET_MS);
@@ -47,12 +47,13 @@ export async function GET(req: NextRequest) {
       } catch (err) {
         // Lichess refused: what is stored so far is shown, and the look is made again in an hour, not in three minutes.
         console.warn('[events] discovery cut short:', err instanceof Error ? err.message : err);
-        await neonStore.putMeta(DISCOVERED, String(now - DISCOVER_EVERY + 3_600_000));
+        await neonStore.putMeta(NEXT_LOOK, String(now + 3_600_000));
         revalidateTag(EVENTS_TAG, { expire: 0 });
         revalidateTag(SCHEDULE_TAG, { expire: 0 });
         return NextResponse.json({ error: 'discovery cut short' }, { status: 502 });
       }
       await neonStore.putMeta(DISCOVERED, String(now));
+      await neonStore.putMeta(NEXT_LOOK, String(nextLook(reports, now)));
     } else reports = await syncEvents(due, deps);
 
     const changed = reports.filter(r => r.changed);

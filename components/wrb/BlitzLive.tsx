@@ -26,6 +26,8 @@ const PAGE_EVERY_MS = 60_000;
 /** Boards listed before "Show all". */
 const FIRST_BOARDS = 10;
 
+type Unit = 'round' | 'game';
+
 interface BlitzLiveProps {
   /** Address of the event; its players are under it. */
   base: string;
@@ -35,10 +37,12 @@ interface BlitzLiveProps {
   initial: LiveRound[];
   /** The champion is known: no more polling. */
   over: boolean;
+  /** A match between two players has one game in each round, and calls it that. */
+  unit?: Unit;
 }
 
 /** The rounds, the boards of one round, and one game of it, straight from Lichess. */
-export function BlitzLive({ base, tours, initial, over }: BlitzLiveProps) {
+export function BlitzLive({ base, tours, initial, over, unit = 'round' }: BlitzLiveProps) {
   const { data, failed } = usePoll(() => new PollStore(tours.map(id => `/api/broadcast/${id}`), parseLiveRounds, () => (over ? null : ROUNDS_EVERY_MS)));
   const now = useNow(1000);
   const wanted = useUrlParam('round');
@@ -63,15 +67,15 @@ export function BlitzLive({ base, tours, initial, over }: BlitzLiveProps) {
   return (
     <div id="live">
       <Container className="pb-4 md:pb-6">
-        <RoundPicker rounds={rounds} current={round ? roundKey(round) : null} clock={now !== null} onPick={k => { setUrlParam('board', null); setUrlParam('round', auto && k === roundKey(auto) ? null : k); }} />
+        <RoundPicker unit={unit} rounds={rounds} current={round ? roundKey(round) : null} clock={now !== null} onPick={k => { setUrlParam('board', null); setUrlParam('round', auto && k === roundKey(auto) ? null : k); }} />
         {next && !rounds.some(r => r.ongoing) && (
           <p className="mt-3 type-small text-ink-2">
-            Next: {roundLabel(next.stage, next.number).toLowerCase()}, <LocalTime iso={new Date(next.startsAt as number).toISOString()} />.
+            Next: {roundLabel(next.stage, next.number, unit).toLowerCase()}, <LocalTime iso={new Date(next.startsAt as number).toISOString()} />.
           </p>
         )}
       </Container>
       {round
-        ? <RoundView base={base} key={round.id} round={round} />
+        ? <RoundView unit={unit} base={base} key={round.id} round={round} />
         : (
           <Section label="Game" layout="plain" rule={false}>
             <EmptyState busy title={failed ? 'Lichess cannot be reached right now' : 'Loading the broadcast'} body={failed ? 'Trying again.' : undefined} />
@@ -81,12 +85,12 @@ export function BlitzLive({ base, tours, initial, over }: BlitzLiveProps) {
   );
 }
 
-interface RoundPickerProps { rounds: LiveRound[]; current: string | null; /** Local times are known. */ clock: boolean; onPick: (key: string) => void }
+interface RoundPickerProps { unit: Unit; rounds: LiveRound[]; current: string | null; /** Local times are known. */ clock: boolean; onPick: (key: string) => void }
 
-function RoundPicker({ rounds, current, clock, onPick }: RoundPickerProps) {
+function RoundPicker({ unit, rounds, current, clock, onPick }: RoundPickerProps) {
   const items = rounds.map((r): SegmentedItem => {
     const when = clock && r.startsAt ? new Date(r.startsAt).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : null;
-    const name = roundLabel(r.stage, r.number);
+    const name = roundLabel(r.stage, r.number, unit);
     return {
       value: roundKey(r), label: roundShort(r), dot: r.ongoing, muted: !r.ongoing && !r.finished,
       href: `?round=${roundKey(r)}`, hint: when ?? undefined,
@@ -94,13 +98,13 @@ function RoundPicker({ rounds, current, clock, onPick }: RoundPickerProps) {
     };
   });
   return (
-    <ScrollRow label="Rounds" bleed follow='[aria-current="page"]' followKey={`${current}-${rounds.length}`}>
-      <Segmented role="nav" ariaLabel="Rounds" size="sm" full items={items} value={current ?? ''} onChange={onPick} className="flex-nowrap" />
+    <ScrollRow label={unit === 'game' ? 'Games' : 'Rounds'} bleed follow='[aria-current="page"]' followKey={`${current}-${rounds.length}`}>
+      <Segmented role="nav" ariaLabel={unit === 'game' ? 'Games' : 'Rounds'} size="sm" full items={items} value={current ?? ''} onChange={onPick} className="flex-nowrap" />
     </ScrollRow>
   );
 }
 
-function RoundView({ base, round }: { base: string; round: LiveRound }) {
+function RoundView({ unit, base, round }: { unit: Unit; base: string; round: LiveRound }) {
   // The games of a match join the round one after the other.
   const whole = round.number === WHOLE_STAGE;
   const { data: boards, failed } = usePoll<LiveBoard[]>(() => new PollStore(
@@ -108,7 +112,7 @@ function RoundView({ base, round }: { base: string; round: LiveRound }) {
     list => (list.length > 0 && list.every(b => b.result !== null) ? (round.finished && !whole ? null : whole ? 20_000 : 60_000) : BOARDS_EVERY_MS),
   ));
   const wanted = useUrlParam('board');
-  const name = roundLabel(round.stage, round.number);
+  const name = roundLabel(round.stage, round.number, unit);
   // The board on show stays on show when its game ends; a new round starts on its first board, a match on its latest game.
   const first = (whole ? gameOn(boards ?? []) ?? boards?.findLast(b => b.result !== null) ?? boards?.at(-1) : boards?.[0]) ?? null;
   const board = boards?.find(b => b.id === wanted) ?? first;
@@ -124,7 +128,7 @@ function RoundView({ base, round }: { base: string; round: LiveRound }) {
     );
   }
   return (
-    <GameView key={board.id} round={shown} gameId={board.id} label={whole ? roundLabel(round.stage, board.game) : `${name}, board ${board.board}`} playerHref={id => `${base}/players/${id}`}>
+    <GameView key={board.id} round={shown} gameId={board.id} label={whole ? roundLabel(round.stage, board.game) : unit === 'game' ? name : `${name}, board ${board.board}`} playerHref={id => `${base}/players/${id}`}>
       <BoardList boards={whole ? [...(boards ?? [])].reverse() : boards ?? []} title={name} byGame={whole} current={board.id} onPick={id => setUrlParam('board', id === first?.id ? null : id)} />
     </GameView>
   );

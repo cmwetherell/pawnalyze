@@ -15,7 +15,7 @@ import { TextLink } from '@/components/ui/TextLink';
 import { BlitzLive } from '@/components/wrb/BlitzLive';
 import { StandingsTable } from '@/components/wrb/StandingsTable';
 import { eventModel } from '@/lib/events/model';
-import { forecastLabel, historyOf, latestForecast, progressOf, type Progress } from '@/lib/events/progress';
+import { forecastLabel, historyOf, latestForecast, progressOf, unitOf, type Progress } from '@/lib/events/progress';
 import { eventHref, type EventData } from '@/lib/events/queries';
 import { LIVE_SEQ, type EventForecast, type EventRecord } from '@/lib/events/types';
 import { formatPct } from '@/lib/format';
@@ -23,14 +23,17 @@ import { seriesTone } from '@/lib/theme/tones';
 import { familyName, formatPoints, printName, roundLabel } from '@/lib/wrb/config';
 import type { LiveRound } from '@/lib/wrb/live';
 import type { WrbPlayer, WrbRound } from '@/lib/wrb/types';
-import { EventFaces, EventPhotoCredits, facesOf } from './EventFaces';
+import { EventFaces, EventField, EventPhotoCredits, facesOf } from './EventFaces';
+import { MatchFaces } from './MatchFaces';
 
 const CHART_LINES = 6;
 const FIRST_PLACES = 20;
+/** Up to this many players, everyone's face is on the page. */
+const SMALL_FIELD = 20;
 const nameOf = (p: WrbPlayer) => printName(p.name, p.fed);
 const list = (names: string[]) => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
-export const formatLine = ({ kind, cycles, rounds }: Pick<EventRecord['config'], 'kind' | 'cycles' | 'rounds'>, players: number) => (kind === 'swiss' ? `${rounds}-round Swiss` : `${players}-player ${cycles === 2 ? 'double ' : ''}round-robin`);
+export const formatLine = ({ kind, cycles, rounds }: Pick<EventRecord['config'], 'kind' | 'cycles' | 'rounds'>, players: number) => (kind === 'match' ? `${rounds}-game match` : kind === 'swiss' ? `${rounds}-round Swiss` : `${players}-player ${cycles === 2 ? 'double ' : ''}round-robin`);
 
 const toLive = (r: WrbRound): LiveRound => ({ id: r.roundId, stage: r.stage, number: r.number, startsAt: r.startsAt ? Date.parse(r.startsAt) : null, ongoing: r.status === 'live', finished: r.status === 'finished' });
 
@@ -46,18 +49,22 @@ export function EventPage({ record, forecasts }: EventData) {
   const favorite = latest?.odds[0] && byId.get(latest.odds[0].fideId);
   const chance = latest?.odds[0] ? formatPct(latest.odds[0].pTitle, 0) : '';
 
-  const status = over ? { text: 'Finished', done: true } : live ? { text: 'Live', live: true } : done > 0 ? { text: `After round ${done} of ${config.rounds}` } : { text: 'Upcoming' };
+  const match = config.kind === 'match';
+  const unit = unitOf(config.kind);
+  const scoreOf = (s: (typeof table)[number] | undefined) => formatPoints(s?.points ?? 0) || '0';
+  const status = over ? { text: 'Finished', done: true } : live ? { text: 'Live', live: true } : done > 0 ? { text: `After ${unit} ${done} of ${config.rounds}` } : { text: 'Upcoming' };
   const level = table.filter(s => s.points === table[0]?.points);
-  const lead = champion ? `${nameOf(champion)} won with ${formatPoints(table[0].points)} points from ${config.rounds} rounds.`
-    : over ? `${list(tied.map(id => nameOf(byId.get(id) as WrbPlayer)))} finished level on ${formatPoints(table[0].points)} points. A playoff decides.`
+  const lead = champion && match ? `${nameOf(champion)} won the match${table[0].points === table[1]?.points ? ' in a playoff' : ''}, ${scoreOf(table[0])}–${scoreOf(table[1])} after ${done} games.` : champion ? `${nameOf(champion)} won with ${formatPoints(table[0].points)} points from ${config.rounds} rounds.`
+    : over ? `${list(tied.map(id => nameOf(byId.get(id) as WrbPlayer)))} finished level on ${formatPoints(table[0].points)} points.${match ? '' : ' A playoff decides.'}`
       : done > 0 ? (
         <>
-          {level.length > 3 ? `${level.length} players share the lead` : `${list(level.map(s => nameOf(s.player)))} ${level.length > 1 ? 'share the lead' : 'leads'}`} with {formatPoints(level[0].points)} points from {done} {done === 1 ? 'round' : 'rounds'}.
+          {level.length > 3 ? `${level.length} players share the lead` : `${list(level.map(s => nameOf(s.player)))} ${level.length > 1 ? 'share the lead' : 'leads'}`} with {formatPoints(level[0].points)} points from {done} {done === 1 ? unit : `${unit}s`}.
           {favorite && <> {nameOf(favorite)} is the favorite, at {chance}.</>}
         </>
       )
-        : favorite ? `${nameOf(favorite)} is the favorite before round 1, at ${chance}.` : undefined;
+        : favorite ? `${nameOf(favorite)} is the favorite before ${unit} 1, at ${chance}.` : undefined;
   const faces = facesOf(latest, progress);
+  const others = players.length <= SMALL_FIELD ? (over || !latest ? table : latest.odds).map(o => o.fideId).filter(id => !faces.includes(id)) : [];
 
   return (
     <Page kind="dashboard">
@@ -75,15 +82,22 @@ export function EventPage({ record, forecasts }: EventData) {
           ...(config.website ? [<TextLink key="site" tap href={config.website}>Official site</TextLink>] : []),
         ]}
       />
-      {faces.length > 2 && (
-        <Section id="contenders" rule={false} title={over ? 'The final table' : 'The favorites'} finding={over || !latest ? undefined : `Chance to win the event. ${forecastLabel(latest.seq, done)}.`}>
+      {match && <Section id="match" label="The match" layout="plain" rule={false}><MatchFaces record={record} progress={progress} forecast={latest} variant="hero" /></Section>}
+      {!match && faces.length > 2 && (
+        <Section id="contenders" rule={false} title={over ? 'The final table' : 'The favorites'} finding={over || !latest ? undefined : `Chance to win the event. ${forecastLabel(latest.seq, done, config.kind)}.`}>
           <EventFaces record={record} progress={progress} forecast={latest} />
         </Section>
       )}
-      {config.tourId && rounds.length > 0 && record.games.length > 0 && <BlitzLive base={href} tours={[config.tourId]} initial={rounds.map(toLive)} over={over} />}
-      {latest && !over && <Odds record={record} forecast={latest} progress={progress} byId={byId} />}
+      {others.length > 0 && (
+        <Section id="field" rule={false} title={over ? 'The rest of the field' : 'Up against them'}>
+          <EventField record={record} progress={progress} forecast={latest} ids={others} />
+        </Section>
+      )}
+      {config.tourId && rounds.length > 0 && record.games.length > 0 && <BlitzLive base={href} tours={[config.tourId]} initial={rounds.map(toLive)} over={over} unit={unit} />}
+      {latest && !over && !match && <Odds record={record} forecast={latest} progress={progress} byId={byId} />}
       <History record={record} forecasts={historyOf(forecasts)} progress={progress} byId={byId} />
-      {done > 0 && (
+      {match && done > 0 && <MatchGames record={record} byId={byId} />}
+      {done > 0 && !match && (
         <Section
           id="standings" title={over ? 'Final standings' : `Standings after round ${done}`} layout="wide"
           finding={config.spots ? `The first ${config.spots.n} win ${config.spots.label}.` : undefined}
@@ -92,9 +106,9 @@ export function EventPage({ record, forecasts }: EventData) {
           <StandingsTable base={href} rows={table} label="Standings" first={FIRST_PLACES} medals={over && winner !== null} qualify={config.spots?.n} tiebreak={config.kind === 'swiss' ? 'Buchholz' : 'S-B'} />
         </Section>
       )}
-      <Schedule rounds={rounds} />
+      <Schedule rounds={over ? [] : rounds} unit={unit} />
       <Method record={record} sims={latest?.sims ?? 0} />
-      <EventPhotoCredits record={record} ids={faces} />
+      <EventPhotoCredits record={record} ids={[...faces, ...others]} />
     </Page>
   );
 }
@@ -112,7 +126,7 @@ function Odds({ record: { config }, forecast, progress: { done, table }, byId }:
       finding={a && (
         <>
           <strong className="font-medium text-ink">{nameOf(a)} wins {formatPct(rows[0].pTitle, 0)} of the simulations</strong>
-          {b && <>, {nameOf(b)} {formatPct(rows[1].pTitle, 0)}</>}. {forecastLabel(forecast.seq, done)}, {forecast.sims.toLocaleString('en-US')} simulations.
+          {b && <>, {nameOf(b)} {formatPct(rows[1].pTitle, 0)}</>}. {forecastLabel(forecast.seq, done, config.kind)}, {forecast.sims.toLocaleString('en-US')} simulations.
         </>
       )}
       note="Updated while a round is played, as its games end."
@@ -151,7 +165,7 @@ function Odds({ record: { config }, forecast, progress: { done, table }, byId }:
   );
 }
 
-function History({ forecasts, progress: { done, winner }, byId }: PartProps & { forecasts: EventForecast[] }) {
+function History({ record: { config }, forecasts, progress: { done, winner }, byId }: PartProps & { forecasts: EventForecast[] }) {
   if (forecasts.length < 3) return null;
   const value = (f: EventForecast, id: number) => f.odds.find(o => o.fideId === id)?.pTitle ?? 0;
   const last = forecasts[forecasts.length - 1];
@@ -161,11 +175,11 @@ function History({ forecasts, progress: { done, winner }, byId }: PartProps & { 
   const shown = ids.sort((a, b) => value(last, b) - value(last, a) || (peak.get(b) as number) - (peak.get(a) as number)).slice(0, CHART_LINES);
   const top = byId.get(shown[0]);
   if (!top) return null;
-  const label = (f: EventForecast) => forecastLabel(f.seq, done);
+  const label = (f: EventForecast) => forecastLabel(f.seq, done, config.kind);
   return (
-    <Section id="history" title="How the odds moved" finding={`${nameOf(top)} went from ${formatPct(value(forecasts[0], shown[0]), 0)} before round 1 to ${formatPct(value(last, shown[0]), 0)}.`}>
+    <Section id="history" title="How the odds moved" finding={`${nameOf(top)} went from ${formatPct(value(forecasts[0], shown[0]), 0)} before ${unitOf(config.kind)} 1 to ${formatPct(value(last, shown[0]), 0)}.`}>
       <LineChart
-        caption="Chance to win, after each round" ariaLabel={`Chance to win after each round. ${nameOf(top)} is now at ${formatPct(value(last, shown[0]))}.`}
+        caption={`Chance to win, after each ${unitOf(config.kind)}`} ariaLabel={`Chance to win after each ${unitOf(config.kind)}. ${nameOf(top)} is now at ${formatPct(value(last, shown[0]))}.`}
         series={shown.flatMap((id, i) => {
           const p = byId.get(id);
           return p ? [{ id: String(id), label: familyName(p.name), values: forecasts.map(f => value(f, id)), tone: seriesTone(i), emphasis: winner === id ? 'strong' as const : 'normal' as const }] : [];
@@ -178,13 +192,27 @@ function History({ forecasts, progress: { done, winner }, byId }: PartProps & { 
   );
 }
 
-function Schedule({ rounds }: { rounds: WrbRound[] }) {
+/** Every game of a match, with a way to the board. */
+function MatchGames({ record: { config, games }, byId }: { record: EventRecord; byId: Map<number, WrbPlayer> }) {
+  const short = (id: number | null) => familyName(byId.get(id ?? 0)?.name ?? '');
+  return (
+    <Section id="games" title="Game by game" finding="Pick one to replay it on the board.">
+      <Rows label="Games of the match" className="sm:grid sm:grid-cols-2 sm:gap-x-12">
+        {games.filter(g => g.result).map(g => (
+          <Row key={g.gameId} size="sm" href={`${eventHref(config.slug)}?round=${g.number}#live`} lead={<span className="type-data text-ink-3">{g.number}</span>} title={`${short(g.whiteId)} – ${short(g.blackId)}`} value={g.result?.replace('-', '–').replaceAll('1/2', '½')} />
+        ))}
+      </Rows>
+    </Section>
+  );
+}
+
+function Schedule({ rounds, unit }: { rounds: WrbRound[]; unit: 'round' | 'game' }) {
   const left = rounds.filter(r => r.status !== 'finished' && r.startsAt);
   if (left.length === 0) return null;
   return (
     <Section id="schedule" title="Still to play" finding="Times are your own.">
       <Rows label="Rounds to come" className="sm:grid sm:grid-cols-2 sm:gap-x-12">
-        {left.map(r => <Row key={r.roundId} size="sm" title={roundLabel(r.stage, r.number)} value={<LocalTime iso={r.startsAt as string} />} />)}
+        {left.map(r => <Row key={r.roundId} size="sm" title={roundLabel(r.stage, r.number, unit)} value={<LocalTime iso={r.startsAt as string} />} />)}
       </Rows>
     </Section>
   );
@@ -193,7 +221,7 @@ function Schedule({ rounds }: { rounds: WrbRound[] }) {
 function Method({ record: { config }, sims }: { record: EventRecord; sims: number }) {
   const model = eventModel(config);
   const swiss = config.kind === 'swiss';
-  const ties = config.playoff ? 'Players level for first meet in a playoff, where the stronger one has a small edge.' : `Players level on points are ranked by ${swiss ? 'Buchholz' : 'Sonneborn-Berger'}.`;
+  const ties = config.kind === 'match' ? 'It stops once a player has more than half the points. If the games end level, a playoff is assumed, where the stronger one has a small edge.' : config.playoff ? 'Players level for first meet in a playoff, where the stronger one has a small edge.' : `Players level on points are ranked by ${swiss ? 'Buchholz' : 'Sonneborn-Berger'}.`;
   return (
     <Section
       id="method" title="How the odds are made" layout="plain"

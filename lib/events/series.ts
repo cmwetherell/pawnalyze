@@ -11,6 +11,8 @@ export interface Series {
   always?: boolean;
   spots?: EventConfig['spots'];
   playoff?: boolean;
+  /** Games of a match, where the broadcast does not say: open and women's. */
+  games?: [number, number];
   /** Elite, but not to be published by itself, and why. */
   needsWork?: string;
 }
@@ -22,7 +24,8 @@ export const SERIES: Series[] = [
   { match: /\bcandidates\b/i, always: true, playoff: true },
   { match: /\bwomen'?s? grand prix\b/i, always: true, playoff: false },
   { match: /\bworld (rapid|blitz)\b|\bworld rapid (&|and) blitz\b/i, always: true, needsWork: 'a Swiss with a knockout, see lib/wrb' },
-  { match: /\b(world cup|world championship)\b/i, always: true, needsWork: 'a knockout or a match' },
+  // A match for the title publishes itself (see classify); what is left under these names is a knockout.
+  { match: /\bworld (cup|(chess )?championship)\b/i, always: true, needsWork: 'a knockout', games: [14, 12] },
   { match: /\bnorway chess\b/i, always: true, needsWork: 'its own scoring, with an armageddon game after each draw' },
   { match: /\b(grand chess tour|gct|saint louis rapid|st\.? louis rapid|super rapid)\b.*\b(rapid|blitz)\b/i, needsWork: 'rapid and blitz add up to one table' },
 ];

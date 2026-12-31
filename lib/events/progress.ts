@@ -2,7 +2,7 @@
 import { lastCompleteRound } from '@/lib/wrb/progress';
 import { standings, type Standing } from '@/lib/wrb/standings';
 import type { WrbGame, WrbPlayer } from '@/lib/wrb/types';
-import { LIVE_SEQ, type EventForecast, type EventRecord } from './types';
+import { LIVE_SEQ, type EventForecast, type EventKind, type EventRecord } from './types';
 
 export interface Progress {
   done: number;
@@ -17,8 +17,9 @@ export interface Progress {
 
 export function progressOf({ config, players, rounds, games }: Pick<EventRecord, 'config' | 'players' | 'rounds' | 'games'>): Progress {
   const done = Math.min(config.rounds, lastCompleteRound(rounds, games));
-  const over = done > 0 && done >= config.rounds;
   const rows = tableOf(config.kind, players, games, done);
+  // A match is decided once the rest cannot change it.
+  const over = done > 0 && (done >= config.rounds || (config.kind === 'match' && (rows[0]?.points ?? 0) > config.rounds / 2));
   const level = rows.filter(s => s.points === rows[0]?.points).map(s => s.fideId);
   const winner = !over ? null : config.winner ?? (level.length === 1 || !config.playoff ? rows[0]?.fideId ?? null : null);
   const table = winner === null ? rows : [...rows.filter(s => s.fideId === winner), ...rows.filter(s => s.fideId !== winner)].map((s, i) => ({ ...s, rank: i + 1 }));
@@ -38,7 +39,7 @@ export function sonnebornBerger(games: WrbGame[], points: Map<number, number>, t
   return out;
 }
 
-/** The table after round `through`. A round-robin breaks ties by Sonneborn-Berger, a Swiss as lib/wrb does. */
+/** The table after round `through`. A round-robin (or a match) breaks ties by Sonneborn-Berger, a Swiss as lib/wrb does. */
 export function tableOf(kind: EventRecord['config']['kind'], players: WrbPlayer[], games: WrbGame[], through: number): Standing[] {
   const rows = standings(players, games, through);
   if (kind === 'swiss') {
@@ -56,7 +57,11 @@ export function tableOf(kind: EventRecord['config']['kind'], players: WrbPlayer[
 export const latestForecast = (forecasts: EventForecast[]): EventForecast | null => forecasts.reduce<EventForecast | null>((a, f) => (a && a.seq > f.seq ? a : f), null);
 export const historyOf = (forecasts: EventForecast[]): EventForecast[] => [...forecasts].sort((a, b) => a.seq - b.seq);
 
-export function forecastLabel(seq: number, done: number): string {
-  if (seq === LIVE_SEQ) return `During round ${done + 1}`;
-  return seq === 0 ? 'Before round 1' : `After round ${seq}`;
+/** What a round is called: a match has one game in each. */
+export const unitOf = (kind: EventKind) => (kind === 'match' ? 'game' : 'round');
+
+export function forecastLabel(seq: number, done: number, kind: EventKind): string {
+  const unit = unitOf(kind);
+  if (seq === LIVE_SEQ) return `During ${unit} ${done + 1}`;
+  return seq === 0 ? `Before ${unit} 1` : `After ${unit} ${seq}`;
 }

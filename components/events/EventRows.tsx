@@ -6,12 +6,13 @@ import { Tag } from '@/components/ui/Tag';
 import { eventHref, type EventSummary } from '@/lib/events/queries';
 import { formatPct } from '@/lib/format';
 import { printName } from '@/lib/wrb/config';
+import { unitOf } from '@/lib/events/progress';
 import { formatLine } from './EventPage';
 
 /** An elite event in the index of simulations: the favorite, then the winner. */
 export function EventRow({ event: e }: { event: EventSummary }) {
   const name = e.first && printName(e.first.name, e.first.fed);
-  const stage = e.over || e.done === 0 ? '' : `, after round ${e.done} of ${e.rounds}`;
+  const stage = e.over || e.done === 0 ? '' : `, after ${unitOf(e.kind)} ${e.done} of ${e.rounds}`;
   return (
     <Row
       href={eventHref(e.slug)} lead={e.first && <Flag code={e.first.fed} size="xl" decorative />} title={e.name}

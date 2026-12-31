@@ -1,3 +1,4 @@
+import { Portrait } from '@/components/chess/FaceOff';
 import { Container } from '@/components/layout/Container';
 import { Page } from '@/components/layout/Page';
 import { PageHead } from '@/components/layout/PageHead';
@@ -13,7 +14,7 @@ import { Tag } from '@/components/ui/Tag';
 import { TextLink } from '@/components/ui/TextLink';
 import { WrbPlayerGames } from '@/components/wrb/WrbPlayerGames';
 import { FormLine, PlayerProgress } from '@/components/wrb/WrbPlayerPage';
-import { latestForecast, progressOf, tableOf } from '@/lib/events/progress';
+import { latestForecast, progressOf, tableOf, unitOf } from '@/lib/events/progress';
 import { asWrbData, eventHref, type EventData } from '@/lib/events/queries';
 import { LIVE_SEQ } from '@/lib/events/types';
 import { formatPct } from '@/lib/format';
@@ -21,6 +22,7 @@ import { ordinal } from '@/lib/olympiad/odds';
 import { formatPoints, printName } from '@/lib/wrb/config';
 import { playerView } from '@/lib/wrb/player';
 import type { WrbPlayer } from '@/lib/wrb/types';
+import { EventPhotoCredits, photoOf } from './EventFaces';
 
 const NEIGHBORS = 5;
 const nameOf = (p: WrbPlayer) => printName(p.name, p.fed);
@@ -36,6 +38,7 @@ export function EventPlayerPage({ data, fideId }: { data: EventData; fideId: num
   const view = playerView(href, { ...wrb, odds: wrb.odds.filter(o => o.seq !== LIVE_SEQ) }, fideId, through => (through === done ? table : tableOf(config.kind, record.players, record.games, through)));
   if (!view) return null;
   const { player, standing, entries, avgOpponent } = view;
+  const photo = photoOf(record, fideId);
   const name = nameOf(player);
   const at = table.findIndex(s => s.fideId === fideId);
   const [prev, next] = [table[at - 1], table[at + 1]];
@@ -48,12 +51,12 @@ export function EventPlayerPage({ data, fideId }: { data: EventData; fideId: num
     <Page kind="dashboard">
       <PageHead
         title={name} crumbs={[{ label: 'Simulations', href: '/simulations' }, { label: config.name, href }, { label: name }]}
-        media={<Flag code={player.fed} size="hero" title={player.fed} decorative />}
+        media={photo ? <Portrait src={photo.src} alt={photo.alt} cutout={photo.cutout ?? false} field="bg-p1-field" priority sizes="160px" className="w-32 shrink-0 md:w-40" /> : <Flag code={player.fed} size="hero" title={player.fed} decorative />}
         status={(player.title || fideId === winner) && <>{player.title && <Tag tone="brand">{player.title}</Tag>}{fideId === winner && <Tag icon="crown">Winner</Tag>}</>}
         facts={[
           <div key="event" className="flex flex-wrap items-center gap-x-3 lg:flex-col lg:items-start">
             <TextLink standalone href={href}>{config.name}</TextLink>
-            <span className="font-normal text-ink-2">{player.fed}, rating {player.rating}, seeded {ordinal(seed)}</span>
+            <span className="inline-flex items-center gap-2 font-normal text-ink-2"><Flag code={player.fed} size="xs" decorative />{player.fed}, rating {player.rating}, seeded {ordinal(seed)}</span>
           </div>,
         ]}
         crumbActions={
@@ -69,7 +72,7 @@ export function EventPlayerPage({ data, fideId }: { data: EventData; fideId: num
           columns={4}
           items={[
             done > 0
-              ? { key: 'rank', label: 'Place', size: 'lg', value: ordinal(standing.rank), sub: `of ${table.length}, ${over ? 'final' : `after round ${done} of ${config.rounds}`}` }
+              ? { key: 'rank', label: 'Place', size: 'lg', value: ordinal(standing.rank), sub: `of ${table.length}, ${over ? 'final' : `after ${unitOf(config.kind)} ${done} of ${config.rounds}`}` }
               : { key: 'rank', label: 'Seed', size: 'lg', value: ordinal(seed), sub: `of ${table.length}` },
             { key: 'points', label: 'Points', size: 'lg', value: formatPoints(standing.points) || '0', sub: [[1, 'W'], [0.5, 'D'], [0, 'L']].map(([v, l]) => `${scores.filter(s => s === v).length}${l}`).join(' ') },
             {
@@ -77,7 +80,7 @@ export function EventPlayerPage({ data, fideId }: { data: EventData; fideId: num
               delta: player.performance !== null && player.rating > 0 && <Delta value={player.performance} base={player.rating} unit="plain" />, sub: `vs rating ${player.rating}`,
             },
             now
-              ? { key: 'title', label: 'Wins it', size: 'lg', value: formatPct(now.pTitle), sub: `${formatPct(now.pTop, 0)} to finish in the top ${config.spots?.n ?? 3}` }
+              ? { key: 'title', label: 'Wins it', size: 'lg', value: formatPct(now.pTitle), sub: config.kind === 'match' ? 'the match' : `${formatPct(now.pTop, 0)} to finish in the top ${config.spots?.n ?? 3}` }
               : { key: 'opponents', label: 'Average opponent', size: 'lg', value: avgOpponent ?? '–', sub: `over ${scores.length} ${scores.length === 1 ? 'game' : 'games'}` },
           ]}
         />
@@ -91,7 +94,7 @@ export function EventPlayerPage({ data, fideId }: { data: EventData; fideId: num
         </Part>
         <div className="flex flex-col gap-12">
           <PlayerProgress view={view} name={name} />
-          <Part rule="always" id="standings" title={over ? 'In the final table' : done > 0 ? `In the table after round ${done}` : 'In the field'}>
+          <Part rule="always" id="standings" title={over ? 'In the final table' : done > 0 ? `In the table after ${unitOf(config.kind)} ${done}` : 'In the field'}>
             <Rows label="Places around this player">
               {table.slice(from, from + NEIGHBORS).map(s => (
                 <Row
@@ -100,10 +103,11 @@ export function EventPlayerPage({ data, fideId }: { data: EventData; fideId: num
                 />
               ))}
             </Rows>
-            <TextLink standalone href={`${href}#${done > 0 ? 'standings' : 'odds'}`} className="mt-2">{done > 0 ? 'Full standings' : 'All the odds'}</TextLink>
+            <TextLink standalone href={`${href}#${config.kind === 'match' ? '' : done > 0 ? 'standings' : 'odds'}`} className="mt-2">{config.kind === 'match' ? 'The match' : done > 0 ? 'Full standings' : 'All the odds'}</TextLink>
           </Part>
         </div>
       </Section>
+      <EventPhotoCredits record={record} ids={[fideId]} />
     </Page>
   );
 }
