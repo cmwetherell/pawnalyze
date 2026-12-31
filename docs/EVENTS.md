@@ -23,6 +23,7 @@ One Vercel cron (`vercel.json`) calls `/api/cron/events` every 3 minutes, all ye
 | Moment | What it does |
 | --- | --- |
 | No round on | Reads a cached schedule and ends. No Lichess, and no database unless the cache has expired. |
+| Every 3 hours from two days before a published event | The same look as the one below, for late changes of the lineup. |
 | Twice a day | Looks at Lichess's broadcasts for new events up to 21 days ahead, and refreshes fields and pairings. It looks again 45 minutes after the start of an event whose field was still unknown. |
 | The first and the fourth day of a month | Reads the ratings of announced players from FIDE's new list (`lib/events/ratings.ts`), until their event begins. 16 players at a time. |
 | Classical round on | Reads it every 6 minutes. |
@@ -53,11 +54,28 @@ are about 14,600 a month. That is about $0.10 a month on Vercel. While a round i
 Lichess answers 429 after a few quick requests and wants a minute of quiet. The job waits once, then leaves the rest for
 the next look. `LICHESS_TOKEN` raises the limit.
 
+## When the lineup changes
+
+`lib/events/lineup.ts`; every change is kept in the event's `config.lineup` with the day it was seen, and told on its page.
+
+| What happens | What the site does |
+| --- | --- |
+| Replaced before round 1 | The new player takes the place and the odds are made again. The old player's page stays and links to the new one. |
+| Left, nobody named yet | One or two empty places get a stand-in of average rating, shown as "To be announced". A field that was never complete has no odds. |
+| Lichess lists more players than places | The pairings decide; without them the field from before stays and the health report has an error. |
+| No game in two finished rounds in a row | The player counts as gone. The page says "has not played since round N" until a person confirms it. A player who sits down again is back. |
+| Gone from a round-robin before half of the games | None of their results count, for anyone (FIDE Competition Rules 6.6). They are at the foot of the table. |
+| Gone from a round-robin after that | All results count, and the opponents left get a point each. |
+| Gone from a Swiss | All results count; nobody is paired with them. |
+| A match is broken off | Name the winner in `OVERRIDES`. |
+
+Odds made before a withdrawal was noticed stay as they were published.
+
 ## Is it well?
 
 `/api/events/health` lists every event with its problems (`lib/events/checks.ts`). `error` is a fault: a round that is on and
 was not read for 25 minutes, points that differ from Lichess's table, chances that do not add up, a forecast behind the
-results. `todo` is work for a person.
+results, more players listed than there are places. `todo` is work for a person.
 
 ## Work for a person
 
@@ -66,6 +84,9 @@ results. `todo` is work for a person.
   it shows who is confirmed and no odds; add the others as they are named. The broadcast takes over by the name in `tour`
   once it has the whole field; check that name when Lichess lists the event.
 - **A playoff decided first place**: put the winner in `OVERRIDES`. Until then the page says who is level.
+- **A player withdrew**: when the organizer confirms it, put it in `WITHDRAWN` (`lib/events/series.ts`): `after` is the last round
+  played, 0 with `in` for a replacement before the event, null for someone who only missed rounds and is still playing. The health
+  report asks for it.
 - **Cut-out photos**: the pages find a free photo by themselves (FIDE ID, Wikidata, Commons) for everyone in a field of up to 20,
   and for the first ten and the strongest of a bigger one. Photos stay in `elite_photos`, so the next event has them. The health
   report names those near the top without a cut-out; for one run `scripts/events/cutout.py` and add the credit to `lib/wrb/photos.ts`.
@@ -75,5 +96,5 @@ results. `todo` is work for a person.
 ## Tests
 
 `npm test` plays the Tata Steel Masters 2026, the Grand Swiss 2025 and the World Championship 2026 again, round by round, through the same code as the
-job, and runs the health checks at every stage. `scripts/events/record.mts` records another finished event as a fixture;
+job, and runs the health checks at every stage. `tests/events/lineup.test.ts` plays them with late changes of the lineup. `scripts/events/record.mts` records another finished event as a fixture;
 `scripts/events/calibrate.mts` fits the draw rate and the white edge in `lib/events/model.ts` to past games.

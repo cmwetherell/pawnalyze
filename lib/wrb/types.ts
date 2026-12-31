@@ -38,6 +38,8 @@ export interface WrbGame {
   blackName: string;
   /** Null while it is being played. */
   result: WrbResult | null;
+  /** A result without a move: a forfeit. Elite events only. */
+  unplayed?: true;
 }
 
 export interface WrbOdds {

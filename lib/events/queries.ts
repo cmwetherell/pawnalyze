@@ -5,7 +5,8 @@ import type { WrbData } from '@/lib/wrb/queries';
 import type { OddsPoint } from '@/lib/wrb/types';
 import { problemsOf, type Problem } from './checks';
 import { isSlug } from './eligibility';
-import { progressOf } from './progress';
+import { counted } from './lineup';
+import { favorites, progressOf } from './progress';
 import { windowsOf, type Window } from './schedule';
 import { announcedKey } from './series';
 import { neonStore } from './store';
@@ -88,7 +89,7 @@ export async function getEvents(): Promise<EventSummary[]> {
       const { config: c, players, rounds } = record;
       const forecasts = await neonStore.forecasts(c.slug);
       const { done, over, live, winner } = progressOf(record);
-      const top = forecasts.at(-1)?.odds[0];
+      const [top] = favorites(forecasts.at(-1));
       const first = players.find(p => p.fideId === (winner ?? top?.fideId));
       return {
         slug: c.slug, name: c.name, section: c.section, kind: c.kind, cycles: c.cycles, clock: c.clock, location: c.location, startsAt: c.startsAt, endsAt: c.endsAt, rounds: c.rounds, done, players: players.length,
@@ -133,5 +134,5 @@ export async function getHealth(now: number): Promise<{ discoveredAt: string | n
 /** The event as the components of lib/wrb read one. */
 export function asWrbData({ record, forecasts }: EventData): WrbData {
   const odds = forecasts.flatMap(f => f.odds.map((o): OddsPoint => ({ seq: f.seq, fideId: o.fideId, pTop4: o.pTop, pFinal: 0, pTitle: o.pTitle })));
-  return { players: record.players, rounds: record.rounds, games: record.games, odds };
+  return { players: record.players, rounds: record.rounds, games: counted(record).shown, odds };
 }

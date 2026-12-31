@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { EventPlayerPage } from '@/components/events/EventPlayerPage';
+import { EventPlayerPage, FormerPlayerPage } from '@/components/events/EventPlayerPage';
+import { formerPlayer } from '@/lib/events/lineup';
 import { eventHref, getEvent, getEvents } from '@/lib/events/queries';
 import { pageMeta } from '@/lib/meta';
 import { printName } from '@/lib/wrb/config';
@@ -17,15 +18,18 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { event, fideId } = await params;
   const data = await getEvent(event);
-  const player = data?.record.players.find(p => p.fideId === Number(fideId));
+  const former = data && formerPlayer(data.record, Number(fideId));
+  const player = data?.record.players.find(p => p.fideId === Number(fideId)) ?? former?.out;
   if (!data || !player) return { title: 'Player not found | Pawnalyze' };
   const name = `${player.title ? `${player.title} ` : ''}${printName(player.name, player.fed)}`;
-  return pageMeta(`${name} · ${data.record.config.name}`, `${name} at the ${data.record.config.name}: place, chances and every game with replay.`, { path: `${eventHref(event)}/players/${player.fideId}`, image: 'site' });
+  return pageMeta(`${name} · ${data.record.config.name}`, former ? `${name} is no longer in the lineup of the ${data.record.config.name}. See who plays and who is likely to win.` : `${name} at the ${data.record.config.name}: place, chances and every game with replay.`, { path: `${eventHref(event)}/players/${player.fideId}`, image: 'site' });
 }
 
 export default async function Page({ params }: Props) {
   const { event, fideId } = await params;
   const data = await getEvent(event);
-  if (!data?.record.players.some(p => p.fideId === Number(fideId))) notFound();
+  if (!data) notFound();
+  if (formerPlayer(data.record, Number(fideId))) return <FormerPlayerPage data={data} fideId={Number(fideId)} />;
+  if (!data.record.players.some(p => p.fideId === Number(fideId))) notFound();
   return <EventPlayerPage data={data} fideId={Number(fideId)} />;
 }

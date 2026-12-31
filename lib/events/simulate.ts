@@ -21,16 +21,18 @@ export interface ForecastInput {
   /** Rounds complete for everyone. */
   done: number;
   model: ModelParams;
+  /** Those who play no more. */
+  gone?: Set<number>;
   sims: number;
   seed?: number;
 }
 
 interface Fixture { a: number; b: number; /** Elo of the first move; 0 where the colors are not drawn. */ edge: number }
 
-export function forecastEvent({ config, players, games, done, model, sims, seed = 2027 }: ForecastInput): EventOdds[] {
+export function forecastEvent({ config, players, games, done, model, gone = new Set(), sims, seed = 2027 }: ForecastInput): EventOdds[] {
   const swiss = config.kind === 'swiss';
   const played = games.filter(g => g.result !== null && g.whiteId !== null && g.blackId !== null);
-  const strength = strengths(players, played, model);
+  const strength = strengths(players, played.filter(g => !g.unplayed), model);
   const extra = extraPoints(players, games, done);
   const now = new Map<number, number>(players.map(p => [p.fideId, extra.get(p.fideId) ?? 0]));
   const add = (id: number, v: number) => { if (now.has(id)) now.set(id, (now.get(id) as number) + v); };
@@ -60,12 +62,13 @@ export function forecastEvent({ config, players, games, done, model, sims, seed 
     met[b * n + a]++;
     colors0[a]++;
     colors0[b]--;
+    if (g.result === null && (gone.has(field[a].fideId) || gone.has(field[b].fideId))) continue;
     if (g.result === null) pending.push({ a, b, edge: model.whiteEdge });
     else settled.push({ a, b, w: whitePoints(g.result) });
     current = Math.max(current, g.number);
   }
   if (!swiss) {
-    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) for (let k = met[a * n + b]; k < config.cycles; k++) pending.push({ a, b, edge: 0 });
+    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) if (!gone.has(field[a].fideId) && !gone.has(field[b].fideId)) for (let k = met[a * n + b]; k < config.cycles; k++) pending.push({ a, b, edge: 0 });
   }
   const toPair = swiss ? Math.max(0, config.rounds - current) : 0;
 
@@ -78,6 +81,7 @@ export function forecastEvent({ config, players, games, done, model, sims, seed 
   const tops = new Float64Array(n);
   const sums = new Float64Array(n);
   const order = Array.from({ length: n }, (_, i) => i);
+  const toPlay = order.filter(i => !gone.has(field[i].fideId));
   const top = Math.min(config.spots?.n ?? PODIUM, n);
   const size = settled.length + pending.length + toPair * (n >> 1);
   const [ga, gb, gw] = [new Int16Array(size), new Int16Array(size), new Float32Array(size)];
@@ -111,7 +115,7 @@ export function forecastEvent({ config, players, games, done, model, sims, seed 
       colors.set(colors0);
       simMet.set(met);
       for (let r = 0; r < toPair; r++) {
-        for (const [a, b] of pairSwiss(order, score, field, simMet, n)) {
+        for (const [a, b] of pairSwiss(toPlay, score, field, simMet, n)) {
           const aWhite = colors[a] === colors[b] ? random() < 0.5 : colors[a] < colors[b];
           const [w, l] = aWhite ? [a, b] : [b, a];
           log(w, l, play(w, l, model.whiteEdge));
@@ -159,9 +163,10 @@ function pairSwiss(order: number[], score: Float64Array, field: WrbPlayer[], met
   order.sort((a, b) => score[b] - score[a] || field[b].rating - field[a].rating);
   const pairs: [number, number][] = [];
   let floaters: number[] = [];
-  for (let k = 0; k < n;) {
+  const m = order.length;
+  for (let k = 0; k < m;) {
     const group = [order[k++]];
-    while (k < n && score[order[k]] === score[group[0]]) group.push(order[k++]);
+    while (k < m && score[order[k]] === score[group[0]]) group.push(order[k++]);
     const pool = floaters.concat(group);
     floaters = [];
     const used = new Uint8Array(pool.length);
@@ -172,7 +177,7 @@ function pairSwiss(order: number[], score: Float64Array, field: WrbPlayer[], met
       let found = -1;
       for (let j = Math.max(half, i + 1); j < pool.length && found < 0; j++) if (free(i, j)) found = j;
       for (let j = Math.min(half, pool.length) - 1; j > i && found < 0; j--) if (free(i, j)) found = j;
-      if (found < 0 && k >= n) for (let j = i + 1; j < pool.length && found < 0; j++) if (!used[j]) found = j;
+      if (found < 0 && k >= m) for (let j = i + 1; j < pool.length && found < 0; j++) if (!used[j]) found = j;
       used[i] = 1;
       if (found < 0) { floaters.push(pool[i]); continue; }
       used[found] = 1;
