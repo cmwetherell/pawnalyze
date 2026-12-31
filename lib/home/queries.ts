@@ -21,7 +21,7 @@ const ended = (id: string, endsAt: string, section: HomeEvent['section'], more: 
   ({ id, section, startsAt: endsAt, endsAt, live: false, over: true, won: true, top: false, charted: false, ...more });
 
 const PAST: HomeEvent[] = [
-  ...Object.entries(OWN_PAGES).map(([id, t]) => ended(id, t.endedAt as string, id.startsWith('womens') ? 'women' : 'open', { top: id === BLITZ, charted: Boolean(t.table) })),
+  ...Object.entries(OWN_PAGES).map(([id, t]) => ended(id, t.endedAt, id.startsWith('womens') ? 'women' : 'open', { top: id === BLITZ, charted: Boolean(t.table) })),
   ...Object.entries(OLYMPIADS).map(([id, section]) => ended(id, OLYMPIAD_EVENTS[section].endDate, section)),
 ];
 

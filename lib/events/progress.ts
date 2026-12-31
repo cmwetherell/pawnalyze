@@ -68,3 +68,6 @@ export function forecastLabel(seq: number, done: number, kind: EventKind): strin
   if (seq === LIVE_SEQ) return `During ${unit} ${done + 1}`;
   return seq === 0 ? `Before ${unit} 1` : `After ${unit} ${seq}`;
 }
+
+/** Where the list of simulations has an event. One that is over without a winner still has a playoff to come. */
+export const groupOf = (e: { winner: boolean; live: boolean; done: number }): 'now' | 'upcoming' | 'past' => (e.winner ? 'past' : e.live || e.done > 0 ? 'now' : 'upcoming');

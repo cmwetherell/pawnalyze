@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { groupOf } from '@/lib/events/progress';
 import { N_RESULTS, pickHome, type HomeEvent } from '@/lib/home/pick';
 
 const event = (id: string, startsAt: string, endsAt: string, more: Partial<HomeEvent> = {}): HomeEvent =>
@@ -50,4 +51,12 @@ test('a tie waits for its playoff, and an event that never ended does not stay',
   assert.equal(at([tata, prague, ...PAST], '2027-02-03T09:00:00Z').top, 'prague');
   assert.equal(at([], '2027-02-03T09:00:00Z').top, null);
   assert.ok(at([tied, ...PAST, ...PAST], '2027-02-01T09:00:00Z').results.length <= N_RESULTS);
+});
+
+test('the list of simulations moves an event from upcoming to now to past', () => {
+  assert.equal(groupOf({ winner: false, live: false, done: 0 }), 'upcoming');
+  assert.equal(groupOf({ winner: false, live: true, done: 0 }), 'now', 'round 1');
+  assert.equal(groupOf({ winner: false, live: false, done: 3 }), 'now', 'a rest day');
+  assert.equal(groupOf({ winner: false, live: false, done: 13 }), 'now', 'a playoff to come');
+  assert.equal(groupOf({ winner: true, live: false, done: 13 }), 'past');
 });

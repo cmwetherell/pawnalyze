@@ -1,4 +1,3 @@
-import type { OlympiadEvent } from './olympiad/types';
 import type { EventTable } from './simulations';
 
 /** A finished event outside the Olympiad tables: what the home page and the simulations index say about it. */
@@ -9,16 +8,13 @@ export interface Tournament {
   format: string;
   /** `key` is the name in the simulation tables, `flag` a federation code. */
   winner: { name: string; key?: string; flag: string };
-  /** Its last day, for the order of the home page. */
-  endedAt?: string;
+  /** Its last day, for the order of the lists. */
+  endedAt: string;
   /** Chance of the winner before round 1, where no table holds it: from scripts/events/before.mts. */
   before?: number;
   /** Its simulations, where a page needs them. */
   table?: EventTable;
 }
-
-/** The simulated events of one year, newest first. The Olympiads read their results from their own tables. */
-export interface TournamentYear { year: number; olympiads: OlympiadEvent[]; events: Tournament[] }
 
 export const CANDIDATES_2026: Tournament = {
   name: '2026 Candidates Tournament',
@@ -50,7 +46,6 @@ export const WORLD_RAPID_2026: Tournament = {
   before: 0.0031,
 };
 
-/** Not in TOURNAMENT_YEARS: the simulations index reads the blitz from its own tables, and has the match in a section of its own. */
 export const WORLD_BLITZ_2026: Tournament = {
   name: 'World Blitz Championship 2026',
   href: '/world-blitz-championship-2026',
@@ -75,43 +70,52 @@ export const WOMENS_WORLD_RAPID_2026: Tournament = {
   description: 'Lei Tingjie finished half a point ahead of Kateryna Lagno in Istanbul.',
   format: '11-round Swiss',
   winner: { name: 'Lei Tingjie', flag: 'CHN' },
+  endedAt: '2026-12-28',
 };
 
-export const TOURNAMENT_YEARS: TournamentYear[] = [
-  { year: 2026, olympiads: ['open', 'women'], events: [WORLD_RAPID_2026, WOMENS_WORLD_RAPID_2026, CANDIDATES_2026, WOMENS_CANDIDATES_2026] },
+export const WOMENS_WORLD_BLITZ_2026: Tournament = {
+  name: 'Women’s World Blitz Championship 2026',
+  href: '/womens-world-blitz-championship-2026',
+  description: 'Zhu Jiner beat Sivanandan 3–1 in the final in Istanbul.',
+  format: '15-round Swiss and a knockout',
+  winner: { name: 'Zhu Jiner', flag: 'CHN' },
+  endedAt: '2026-12-30T18:00:00Z',
+};
+
+/** Every finished event with a page of its own, in any order. The Olympiads read their results from their own tables. */
+export const FINISHED: Tournament[] = [
+  WORLD_BLITZ_2026, WOMENS_WORLD_BLITZ_2026, WORLD_RAPID_2026, WOMENS_WORLD_RAPID_2026, WORLD_CHAMPIONSHIP_2026, CANDIDATES_2026, WOMENS_CANDIDATES_2026,
   {
-    year: 2024,
-    olympiads: [],
-    events: [
-      {
-        name: 'FIDE World Championship 2024',
-        href: '/simulations/fide-world-championship-singapore-2024',
-        description: 'Gukesh D challenged reigning champion Ding Liren and took the title.',
-        format: '14 classical games',
-        winner: { name: 'Gukesh D', flag: 'IND' },
-      },
-      {
-        name: 'Chess Olympiad Budapest 2024',
-        href: '/simulations/chess-olympiad-budapest-2024',
-        description: 'Countries battle it out 4v4 to find the best chess nation.',
-        format: '11 rounds of 4v4',
-        winner: { name: 'India', flag: 'IND' },
-      },
-      {
-        name: '2024 Candidates Tournament',
-        href: '/simulations/candidates-2024',
-        description: 'The Candidates Tournament to determine the challenger for the World Chess Championship.',
-        format: '8-player double round-robin',
-        winner: { name: 'Gukesh D', flag: 'IND' },
-      },
-      {
-        name: '2024 Women’s Candidates',
-        href: '/simulations/womens-candidates-2024',
-        description: 'The Women’s Candidates Tournament to determine the challenger for the Women’s World Chess Championship.',
-        format: '8-player double round-robin',
-        winner: { name: 'Tan Zhongyi', flag: 'CHN' },
-      },
-    ],
+    name: 'FIDE World Championship 2024',
+    href: '/simulations/fide-world-championship-singapore-2024',
+    description: 'Gukesh D challenged reigning champion Ding Liren and took the title.',
+    format: '14 classical games',
+    winner: { name: 'Gukesh D', flag: 'IND' },
+    endedAt: '2024-12-12',
+  },
+  {
+    name: 'Chess Olympiad Budapest 2024',
+    href: '/simulations/chess-olympiad-budapest-2024',
+    description: 'Countries battle it out 4v4 to find the best chess nation.',
+    format: '11 rounds of 4v4',
+    winner: { name: 'India', flag: 'IND' },
+    endedAt: '2024-09-22',
+  },
+  {
+    name: '2024 Candidates Tournament',
+    href: '/simulations/candidates-2024',
+    description: 'The Candidates Tournament to determine the challenger for the World Chess Championship.',
+    format: '8-player double round-robin',
+    winner: { name: 'Gukesh D', flag: 'IND' },
+    endedAt: '2024-04-21',
+  },
+  {
+    name: '2024 Women’s Candidates',
+    href: '/simulations/womens-candidates-2024',
+    description: 'The Women’s Candidates Tournament to determine the challenger for the Women’s World Chess Championship.',
+    format: '8-player double round-robin',
+    winner: { name: 'Tan Zhongyi', flag: 'CHN' },
+    endedAt: '2024-04-21',
   },
 ];
 
