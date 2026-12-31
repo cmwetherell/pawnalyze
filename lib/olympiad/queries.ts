@@ -98,9 +98,10 @@ function toRun(r: RunsTable): Run {
 }
 
 export async function getOlympiadTeams(event: OlympiadEvent): Promise<Team[]> {
-  'use cache';
+  'use cache: remote';
   cacheLife('max');
   cacheTag(tags.ref(event));
+  console.info(`[db] loading Olympiad teams: ${event}`);
   const rows = await db()
     .selectFrom('olympiad_2026_teams')
     .select(['team_id', 'fed_code', 'name', 'avg_rating', 'captain'])
@@ -113,9 +114,10 @@ export async function getOlympiadTeams(event: OlympiadEvent): Promise<Team[]> {
 }
 
 export async function getOlympiadPlayers(event: OlympiadEvent): Promise<Player[]> {
-  'use cache';
+  'use cache: remote';
   cacheLife('max');
   cacheTag(tags.ref(event));
+  console.info(`[db] loading Olympiad players: ${event}`);
   const rows = await db()
     .selectFrom('olympiad_2026_players')
     .select(['team_id', 'board', 'name', 'title', 'rating', 'fide_id'])
@@ -129,9 +131,10 @@ export async function getOlympiadPlayers(event: OlympiadEvent): Promise<Player[]
 }
 
 export async function getOlympiadMatches(event: OlympiadEvent): Promise<Match[]> {
-  'use cache';
+  'use cache: remote';
   cacheLife('max');
   cacheTag(tags.ref(event));
+  console.info(`[db] loading Olympiad matches: ${event}`);
   const rows = await db()
     .selectFrom('olympiad_2026_matches')
     .select(['round', 'board_no', 'team1_id', 'team2_id', 'team1_score', 'team2_score', 'status'])
@@ -151,9 +154,10 @@ export async function getOlympiadMatches(event: OlympiadEvent): Promise<Match[]>
 }
 
 export async function getOlympiadRun(event: OlympiadEvent): Promise<Run | null> {
-  'use cache';
+  'use cache: remote';
   cacheLife('max');
   cacheTag(tags.sims(event));
+  console.info(`[db] loading Olympiad run: ${event}`);
   // Local development only: point the site at a run that is not (yet) flagged current.
   const devRun = process.env.NODE_ENV !== 'production' ? Number(process.env.OLYMPIAD_DEV_RUN_ID) : NaN;
   let q = db().selectFrom('olympiad_2026_runs').selectAll().where('event', '=', event);
@@ -163,9 +167,10 @@ export async function getOlympiadRun(event: OlympiadEvent): Promise<Run | null> 
 }
 
 export async function getOlympiadSummary(event: OlympiadEvent, runId: number): Promise<TeamSummary[]> {
-  'use cache';
+  'use cache: remote';
   cacheLife('max');
   cacheTag(tags.sims(event));
+  console.info(`[db] loading Olympiad summary: ${event}`);
   const rows = await db()
     .selectFrom('olympiad_2026_team_summary')
     .select(['team_id', 'p_gold', 'p_silver', 'p_bronze', 'p_medal', 'p_top10', 'exp_rank', 'exp_mp'])
@@ -272,9 +277,10 @@ async function numberingMap(
  * runs that cannot be translated are left out rather than mis-attributed.
  */
 export async function getOlympiadSummaryHistory(event: OlympiadEvent): Promise<HistoryPoint[]> {
-  'use cache';
+  'use cache: remote';
   cacheLife('max');
   cacheTag(tags.sims(event));
+  console.info(`[db] loading Olympiad history: ${event}`);
   const current = await getOlympiadRun(event);
   if (!current) return [];
 
@@ -345,9 +351,10 @@ export async function getOlympiadSummaryHistory(event: OlympiadEvent): Promise<H
  * ranking page could not be fetched and the pipeline fell back to a derived rank.
  */
 export async function getOlympiadOfficialStandings(event: OlympiadEvent): Promise<OfficialStandings | null> {
-  'use cache';
+  'use cache: remote';
   cacheLife('max');
   cacheTag(tags.ref(event));
+  console.info(`[db] loading Olympiad standings: ${event}`);
   const rows = await db()
     .selectFrom('olympiad_2026_standings')
     .select(['after_round', 'team_id', 'rank', 'mp', 'gp_hp', 'tb1'])
@@ -369,9 +376,10 @@ export async function getOlympiadOfficialStandings(event: OlympiadEvent): Promis
  * sit at p=1 and everyone else at 0), which reads as a claim of certainty rather than a forecast.
  */
 export async function getOlympiadRunAtRound(event: OlympiadEvent, roundsCompleted: number): Promise<Run | null> {
-  'use cache';
+  'use cache: remote';
   cacheLife('max');
   cacheTag(tags.sims(event));
+  console.info(`[db] loading Olympiad run at round ${roundsCompleted}: ${event}`);
   const row = await db()
     .selectFrom('olympiad_2026_runs')
     .selectAll()
@@ -384,10 +392,11 @@ export async function getOlympiadRunAtRound(event: OlympiadEvent, roundsComplete
 }
 
 export async function getOlympiadStatus(event: OlympiadEvent): Promise<OlympiadStatus> {
-  'use cache';
+  'use cache: remote';
   cacheLife('max');
   cacheTag(tags.ref(event));
   cacheTag(tags.sims(event));
+  console.info(`[db] loading Olympiad status: ${event}`);
   const [run, agg] = await Promise.all([
     getOlympiadRun(event),
     sql<{ last_final: number | null; any_live: boolean }>`
@@ -422,7 +431,7 @@ export async function getOlympiadScenario(
   picks: Pick[],
   teamIds: number[],
 ): Promise<ScenarioResult> {
-  'use cache';
+  'use cache'; // drift-ok: a visitor's own picks; the CDN keeps the answers
   cacheLife('max');
   cacheTag(tags.scenario(event));
 
@@ -475,7 +484,7 @@ export async function getOlympiadTeamDetail(
   fromRound: number,
   picks: Pick[],
 ): Promise<TeamDetail> {
-  'use cache';
+  'use cache'; // drift-ok: a visitor's own picks; the CDN keeps the answers
   cacheLife('max');
   cacheTag(tags.scenario(event));
 
@@ -527,9 +536,10 @@ export async function getOlympiadProjectedPairings(
   round: number,
   nTeams: number,
 ): Promise<Match[]> {
-  'use cache';
+  'use cache: remote';
   cacheLife('max');
   cacheTag(tags.sims(event));
+  console.info(`[db] loading Olympiad pairings: ${event}`);
   if (round < 1 || round > N_ROUNDS) return [];
   const r = sql.lit(round);
   const n = sql.lit(nTeams);
@@ -563,7 +573,7 @@ export async function getOlympiadTeamOpponents(
   nextRound: number,
   picks: Pick[],
 ): Promise<TeamOpponents> {
-  'use cache';
+  'use cache'; // drift-ok: a visitor's own picks; the CDN keeps the answers
   cacheLife('max');
   cacheTag(tags.scenario(event));
 
@@ -623,7 +633,7 @@ export async function getOlympiadRoundOdds(
   nTeams: number,
   picks: Pick[],
 ): Promise<RoundOdds> {
-  'use cache';
+  'use cache'; // drift-ok: a visitor's own picks; the CDN keeps the answers
   cacheLife('max');
   cacheTag(tags.scenario(event));
 
@@ -663,7 +673,7 @@ function scoreFor(result: string, color: 'w' | 'b'): 0 | 0.5 | 1 | null {
 
 /** Every finished board game of the event, without moves. */
 export async function getOlympiadGames(event: OlympiadEvent): Promise<Game[]> {
-  'use cache';
+  'use cache'; // drift-ok: only the shared board race reads it
   cacheLife('max');
   cacheTag(tags.games(event));
   const rows = await db()
@@ -720,7 +730,7 @@ async function getOlympiadGameBatch(event: OlympiadEvent, batch: number) {
 
 /** One player's games with moves. */
 export async function getOlympiadPlayerGames(event: OlympiadEvent, fideId: number): Promise<PlayerGame[]> {
-  'use cache';
+  'use cache'; // drift-ok: made from a shared entry
   cacheLife('max');
   cacheTag(tags.games(event));
   const rows = (await getOlympiadGameBatch(event, fideId % GAME_BATCHES)).filter(r => r.white_fide_id === fideId || r.black_fide_id === fideId);
@@ -747,7 +757,7 @@ export async function getOlympiadPlayerGames(event: OlympiadEvent, fideId: numbe
  * whole race.
  */
 export async function getOlympiadPlayerView(event: OlympiadEvent, fideId: number): Promise<PlayerView | null> {
-  'use cache';
+  'use cache'; // drift-ok: made from a shared entry
   cacheLife('max');
   cacheTag(tags.games(event));
   cacheTag(tags.ref(event));
@@ -757,7 +767,7 @@ export async function getOlympiadPlayerView(event: OlympiadEvent, fideId: number
 
 /** One board's leaderboard rows, ready for the client (no per-round arrays). */
 export async function getOlympiadBoardRows(event: OlympiadEvent, board: number): Promise<BoardRows> {
-  'use cache';
+  'use cache'; // drift-ok: made from a shared entry
   cacheLife('max');
   cacheTag(tags.games(event));
   cacheTag(tags.ref(event));

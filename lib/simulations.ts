@@ -24,15 +24,16 @@ export type SimulationFilter = {
 
 /**
  * Fetch simulation data for a tournament with no game filters applied.
- * Cached with the 'max' profile via Next.js Cache Components.
+ * Shared by all servers and kept until the pipeline refreshes it.
  */
 export async function getBaseSimulationData(
   eventTable: EventTable,
   limitSims: number = 10000
 ): Promise<SimulationRow[]> {
-  'use cache'
+  'use cache: remote'
   cacheLife('max')
   cacheTag(`sims-${eventTable}`)
+  console.info(`[db] loading simulations: ${eventTable}`)
 
   const db = createKysely<Database>()
 
@@ -65,7 +66,7 @@ export async function getSimulatedRoundData(
   filters: SimulationFilter[],
   limitSims: number = 10000
 ): Promise<SimulationRow[]> {
-  'use cache'
+  'use cache' // drift-ok: a visitor's own picks; the CDN keeps the answers
   cacheLife('max')
   cacheTag(`sims-filtered-${eventTable}`)
 

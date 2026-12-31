@@ -43,6 +43,8 @@ export function isElite(name: string, ratings: number[], match = false): boolean
 
 const WORDS: Record<string, string> = { '&': ' and ', '’': '', "'": '' };
 export const slugOf = (name: string) => name.replace(/[&’']/g, c => WORDS[c]).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
+/** Can `slugOf` have made this address? A year is always in it, unless the name was cut. Robots try many others, and each would wake the database. */
+export const isSlug = (slug: string): boolean => /^[a-z0-9-]{1,80}$/.test(slug) && (/20\d\d/.test(slug) || slug.length === 80);
 
 /** "Tata Steel Chess 2026 | Masters" to "Tata Steel Chess Masters 2026"; the section "Open" is left out. */
 export function eventName(tour: string): string {
