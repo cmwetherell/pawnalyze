@@ -29,8 +29,20 @@ One Vercel cron (`vercel.json`) calls `/api/cron/events` every 3 minutes, all ye
 | Three days after the end | Looks no more. The page stays in the shared cache; see [CACHING.md](CACHING.md). |
 
 A forecast is made again only when a result, a rating or the field changed: 10,000 simulations for a round-robin or a match,
-2,500 for a Swiss. The moves on the boards come from Lichess straight to the browser. The home page shows an event from 5 days before
-it starts to 2 days after it ends.
+2,500 for a Swiss. The moves on the boards come from Lichess straight to the browser. See below for
+the home page.
+
+### The home page
+
+`lib/home/pick.ts` decides, again every hour and after every change of an event:
+
+- **On top**: the event being played; else the last winner, for two days; else the next event with a forecast, however far away;
+  else the last winner still.
+- **Recent results**: the five newest finished events with a known winner, without the one on top.
+- **The odds chart**: the newest finished event with a forecast after every round.
+
+Events with pages of their own (World Rapid and Blitz, the Olympiad, the World Championship 2026, the Candidates) are listed in
+`lib/home/queries.ts`.
 
 ### What it costs
 

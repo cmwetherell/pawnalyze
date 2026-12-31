@@ -56,11 +56,22 @@ async function readEvent(slug: string): Promise<EventData | null> {
 export interface EventSummary {
   slug: string; name: string; section: EventConfig['section']; kind: EventConfig['kind']; cycles: number; clock: EventClock; location: string; startsAt: string; endsAt: string;
   rounds: number; done: number; players: number; live: boolean; over: boolean;
+  /** Once it is over: the evening of the last round played, which for a match can come before `endsAt`. */
+  endedAt: string | null;
+  /** There is a forecast after every round, so its odds can be drawn from start to end. */
+  charted: boolean;
   /** The winner, else the favorite. */
   first: { fideId: number; name: string; fed: string; chance: number | null } | null;
   winner: boolean;
   /** Chance of the winner before round 1. */
   before: number | null;
+}
+
+const LAST_ROUND = 8 * 3_600_000;
+function endOf({ config, rounds }: EventRecord): string {
+  const played = rounds.filter(r => r.status === 'finished' && r.startsAt).map(r => Date.parse(r.startsAt as string));
+  const planned = Date.parse(config.endsAt);
+  return new Date(played.length > 0 ? Math.min(planned, Math.max(...played) + LAST_ROUND) : planned).toISOString();
 }
 
 /** Every published event, newest first: for the lists of the site. */
@@ -79,34 +90,14 @@ export async function getEvents(): Promise<EventSummary[]> {
       return {
         slug: c.slug, name: c.name, section: c.section, kind: c.kind, cycles: c.cycles, clock: c.clock, location: c.location, startsAt: c.startsAt, endsAt: c.endsAt, rounds: c.rounds, done, players: players.length,
         live: live || rounds.some(r => r.status === 'live'), over,
+        endedAt: over ? endOf(record) : null,
+        charted: Array.from({ length: done + 1 }, (_, seq) => seq).every(seq => forecasts.some(f => f.seq === seq)),
         first: first ? { fideId: first.fideId, name: first.name, fed: first.fed, chance: winner === null ? top?.pTitle ?? null : null } : null, winner: winner !== null,
         before: forecasts.find(f => f.seq === 0)?.odds.find(o => o.fideId === winner)?.pTitle ?? null,
       };
     }));
     return out.sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
   }, []);
-}
-
-const DAY = 86_400_000;
-/** On the home page from this long before the start until this long after the end. */
-const BEFORE = 5 * DAY;
-const AFTER = 2 * DAY;
-
-/** The event of the hour: one being played, else the next, else the last; an open section before a women's one on the same days. */
-export function pickFeatured(events: EventSummary[], now: number): EventSummary | null {
-  const near = events.filter(e => Date.parse(e.startsAt) - BEFORE < now && now < Date.parse(e.endsAt) + AFTER);
-  const rank = (e: EventSummary) => (e.live ? 0 : e.over ? 3 : Date.parse(e.startsAt) < now ? 1 : 2);
-  const women = (e: EventSummary) => (e.section === 'women' ? 1 : 0);
-  return near.sort((a, b) => rank(a) - rank(b) || Date.parse(a.startsAt) - Date.parse(b.startsAt) || women(a) - women(b))[0] ?? null;
-}
-
-/** Looked at again every hour, and whenever an event changes. */
-export async function getFeatured(): Promise<EventData | null> {
-  'use cache'; // drift-ok: reads the shared entries below, not the database
-  cacheLife('hours');
-  cacheTag(EVENTS_TAG);
-  const event = pickFeatured(await getEvents(), Date.now());
-  return event && getEvent(event.slug);
 }
 
 /**

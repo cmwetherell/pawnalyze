@@ -52,7 +52,7 @@ export function PortraitRow({ places, label, credit, className }: PortraitRowPro
               </div>
             )}
             <div className="border-t-2 border-rule pt-3">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">
                 {p.medal && <Medal rank={p.medal} size={28} />}
                 {p.champion && <Icon name="crown" size={20} className="text-brand-mark" />}
                 <Flag code={p.flag} title={p.name} size="xs" decorative />
