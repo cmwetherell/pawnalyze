@@ -9,6 +9,10 @@ export interface Tournament {
   format: string;
   /** `key` is the name in the simulation tables, `flag` a federation code. */
   winner: { name: string; key?: string; flag: string };
+  /** Its last day, for the order of the home page. */
+  endedAt?: string;
+  /** Chance of the winner before round 1, where no table holds it: from scripts/events/before.mts. */
+  before?: number;
   /** Its simulations, where a page needs them. */
   table?: EventTable;
 }
@@ -22,6 +26,7 @@ export const CANDIDATES_2026: Tournament = {
   description: 'Determined Gukesh D’s challenger for the 2026 World Chess Championship.',
   format: '8-player double round-robin',
   winner: { name: 'Javokhir Sindarov', key: 'Sindarov, Javokhir', flag: 'UZB' },
+  endedAt: '2026-04-15',
   table: 'candidates_2026',
 };
 
@@ -31,6 +36,7 @@ export const WOMENS_CANDIDATES_2026: Tournament = {
   description: 'Determined Ju Wenjun’s challenger for the Women’s World Chess Championship.',
   format: '8-player double round-robin',
   winner: { name: 'Vaishali Rameshbabu', key: 'Rameshbabu, Vaishali', flag: 'IND' },
+  endedAt: '2026-04-15',
   table: 'womens_candidates_2026',
 };
 
@@ -40,6 +46,27 @@ export const WORLD_RAPID_2026: Tournament = {
   description: 'Pranav V finished half a point ahead of Magnus Carlsen and Alexey Sarana in Istanbul.',
   format: '13-round Swiss',
   winner: { name: 'Pranav V', flag: 'IND' },
+  endedAt: '2026-12-28',
+  before: 0.0031,
+};
+
+/** Not in TOURNAMENT_YEARS: the simulations index reads the blitz from its own tables, and has the match in a section of its own. */
+export const WORLD_BLITZ_2026: Tournament = {
+  name: 'World Blitz Championship 2026',
+  href: '/world-blitz-championship-2026',
+  description: 'Magnus Carlsen beat Ediz Gurel 2½–½ in the final in Istanbul.',
+  format: '19-round Swiss and a knockout',
+  winner: { name: 'Magnus Carlsen', flag: 'NOR' },
+  endedAt: '2026-12-30T18:00:00Z',
+};
+
+export const WORLD_CHAMPIONSHIP_2026: Tournament = {
+  name: 'World Chess Championship 2026',
+  href: '/world-chess-championship-2026',
+  description: 'Javokhir Sindarov beat Gukesh D 7½–5½ in Geneva.',
+  format: '14-game match',
+  winner: { name: 'Javokhir Sindarov', flag: 'UZB' },
+  endedAt: '2026-12-10',
 };
 
 export const WOMENS_WORLD_RAPID_2026: Tournament = {

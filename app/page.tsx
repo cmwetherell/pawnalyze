@@ -1,17 +1,17 @@
 import { EventFeature } from '@/components/events/EventFeature';
-import { CandidatesStory } from '@/components/home/CandidatesStory';
 import { ElocatorStory } from '@/components/home/ElocatorStory';
+import { OddsStory } from '@/components/home/OddsStory';
 import { Press } from '@/components/home/Press';
 import { RecentResults } from '@/components/home/RecentResults';
 import { Page } from '@/components/layout/Page';
 import { PageHead } from '@/components/layout/PageHead';
-import { WccFeature } from '@/components/wcc/WccFeature';
 import { BlitzFeature } from '@/components/wrb/BlitzFeature';
-import { getFeatured } from '@/lib/events/queries';
+import { getEvent } from '@/lib/events/queries';
+import { BLITZ, getHomePick } from '@/lib/home/queries';
 
 export default async function Home() {
-  // An elite event that is near takes the first place; the World Blitz has it until then.
-  const event = await getFeatured();
+  const { top, results, story } = await getHomePick();
+  const event = top !== null && top !== BLITZ ? await getEvent(top) : null;
   return (
     <Page kind="landing">
       <div className="lg:min-h-hero">
@@ -22,9 +22,8 @@ export default async function Home() {
         />
         {event ? <EventFeature data={event} /> : <BlitzFeature />}
       </div>
-      <WccFeature as="section" />
-      <RecentResults />
-      <CandidatesStory />
+      <RecentResults ids={results} />
+      {story && <OddsStory id={story} />}
       <ElocatorStory />
       <Press />
     </Page>
