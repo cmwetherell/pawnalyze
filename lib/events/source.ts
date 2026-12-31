@@ -53,11 +53,34 @@ export const parseEventGames = (pgn: string, rounds: WrbRound[]): WrbGame[] => p
 
 const PGN = 'pgn?clocks=false&comments=false';
 
+/** FIDE's titles as Lichess writes them. */
+const TITLES: Record<string, string> = {
+  Grandmaster: 'GM', 'International Master': 'IM', 'FIDE Master': 'FM', 'Candidate Master': 'CM',
+  'Woman Grandmaster': 'WGM', 'Woman Intl. Master': 'WIM', 'Woman International Master': 'WIM', 'Woman FIDE Master': 'WFM', 'Woman Candidate Master': 'WCM',
+};
+
+/** The three ratings on a player's page at FIDE; an error when it is not such a page. */
+export function parseFideProfile(html: string): FideRating {
+  const of = (name: string) => new RegExp(`class="profile-${name}[^>]*>[\\s\\S]{0,300}?<p>\\s*([^<]*)</p>`).exec(html)?.[1].trim();
+  const [classical, rapid, blitz] = ['standart', 'rapid', 'blitz'].map(of);
+  if (classical === undefined || rapid === undefined || blitz === undefined) throw new Error('no ratings on the FIDE page');
+  const number = (v: string) => (/^\d{4}$/.test(v) ? Number(v) : null);
+  return { title: TITLES[of('info-title') ?? ''] ?? null, classical: number(classical), rapid: number(rapid), blitz: number(blitz) };
+}
+
+/** FIDE has its new list first, and Lichess refuses many questions in a row. */
+async function fideRating(fideId: number): Promise<FideRating> {
+  const res = await fetch(`https://ratings.fide.com/profile/${fideId}`, { signal: AbortSignal.timeout(15_000), headers: { 'User-Agent': 'chess-event-sync/1.0' }, cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status} from FIDE`);
+  return parseFideProfile(await res.text());
+}
+
 export const lichessSource: EventSource = {
   tours: async () => (await get('/api/broadcast?nb=100', 'application/x-ndjson')).split('\n').filter(Boolean).map(l => (JSON.parse(l) as { tour: Tour }).tour),
   tour: async id => parseTour(JSON.parse(await get(`/api/broadcast/${id}`, 'application/json')) as { tour: Tour; rounds?: RoundJson[] }),
   field: async id => parseField(JSON.parse(await get(`/broadcast/${id}/players`, 'application/json')) as PlayerJson[]),
   rating: async fideId => {
+    try { return await fideRating(fideId); } catch { /* Lichess has the same list, some days later. */ }
     const p = JSON.parse(await get(`/api/fide/player/${fideId}`, 'application/json')) as { title?: string; standard?: number; rapid?: number; blitz?: number };
     return { title: p.title ?? null, classical: p.standard ?? null, rapid: p.rapid ?? null, blitz: p.blitz ?? null };
   },

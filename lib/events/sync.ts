@@ -72,7 +72,7 @@ export async function discover(deps: SyncDeps): Promise<EventReport[]> {
 
   // Announced fields need no broadcast, so their pages do not depend on Lichess.
   const { ratings, left, note } = await fideRatings(ANNOUNCED.filter(a => Date.parse(a.config.startsAt) > now).flatMap(a => a.field.map(f => f.fideId)), deps);
-  if (left > 0) reports.push({ slug: 'ratings', state: '', changed: false, forecasts: [], notes: [note ?? `${left} left for the next pass`], lookAgain: now + (note ? 60 : 10) * 60_000 });
+  if (left > 0) reports.push({ slug: 'ratings', state: '', changed: false, forecasts: [], notes: [note ?? `${left} left for the next pass`], lookAgain: now + (note ? 360 : 10) * 60_000 });
   for (const a of ANNOUNCED) await run(a.config.slug, report => announce(a, ratings, report, deps));
 
   const known = await store.list();

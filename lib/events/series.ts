@@ -93,8 +93,11 @@ export const ANNOUNCED: Announced[] = [
       timeControl: '90 min / 40 moves + 30 min + 30 sec / move', location: 'Prague, Czechia', website: 'https://praguechessfestival.com/en/2027',
       startsAt: '2027-02-17T14:15:00.000Z', endsAt: '2027-02-26T15:00:00.000Z', spots: null, playoff: true,
     },
-    // praguechessfestival.com/en/2027, read 2026-12-31: eight places are still "to be announced". Dates from its regulations.
-    field: [player(1039784, 'Van Foreest, Jorden', 'NED', 2722), player(13300474, 'Aronian, Levon', 'USA', 2720)],
+    // praguechessfestival.com/en/2027, read 2026-12-31: four places are still "to be announced". Dates from its regulations.
+    field: [
+      player(1039784, 'Van Foreest, Jorden', 'NED', 2722), player(13300474, 'Aronian, Levon', 'USA', 2720), player(44599790, 'Erdogmus, Yagiz Kaan', 'TUR', 2719),
+      player(25092340, 'Nihal, Sarin', 'IND', 2711), player(309095, 'Navara, David', 'CZE', 2611), player(23718293, 'Finek, Vaclav', 'CZE', 2594),
+    ],
   },
 ];
 

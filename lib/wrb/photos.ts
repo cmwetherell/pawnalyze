@@ -8,6 +8,7 @@
 import type { PhotoCredit } from '@/lib/wcc/photos';
 
 const LICENSE = {
+  by2: { license: 'CC BY 2.0', licenseUrl: 'https://creativecommons.org/licenses/by/2.0/' },
   by4: { license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' },
   bySa2: { license: 'CC BY-SA 2.0 (adaptation shared under CC BY-SA 2.0)', licenseUrl: 'https://creativecommons.org/licenses/by-sa/2.0/' },
   bySa3: { license: 'CC BY-SA 3.0 (adaptation shared under CC BY-SA 3.0)', licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/' },
@@ -22,7 +23,7 @@ const ZHAO = { author: 'Yunfan Zhao / lichess.org', authorUrl: 'https://commons.
 
 const cutout = (slug: string, file: string, alt: string, source: Pick<PhotoCredit, 'author' | 'authorUrl' | 'license' | 'licenseUrl'>): PhotoCredit => ({
   ...source, alt, src: `/players/wrb/${slug}-cut.webp`, width: 704, height: 948,
-  title: file.replace(/\.jpg$/, ''), sourceUrl: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file.replaceAll(' ', '_'))}`,
+  title: file.replace(/\.jpe?g$/, ''), sourceUrl: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file.replaceAll(' ', '_'))}`,
   modified: 'Changes: cropped, background removed, converted to black and white, resized',
 });
 
@@ -58,4 +59,18 @@ export const WRB_PHOTOS: Record<number, PhotoCredit> = {
   25092340: cutout('nihal', 'NihalSarin23.jpg', 'Nihal Sarin at the board in 2023', STEFAN),
   30953499: cutout('woodward', 'TataSteelChess2026-10 (cropped).jpg', 'Andy Woodward at Tata Steel Chess 2026', VYSOTSKY),
   44599790: cutout('erdogmus', 'TataSteelChess2026-37 (cropped).jpg', 'Yagiz Kaan Erdogmus at the Tata Steel Masters 2026', VYSOTSKY),
+  309095: cutout('navara', 'DavidNavara23.jpg', 'David Navara at the board', STEFAN),
+  1058401: cutout('roebers', 'Eline Roebers at the Tata Steel Chess Tournament 2024.jpg', 'Eline Roebers at Tata Steel Chess 2024', PEETERS),
+  2090732: cutout('yip', 'TataSteelChess2026-21.jpg', 'Carissa Yip at Tata Steel Chess 2026', VYSOTSKY),
+  2915138: cutout('salimova', 'Nurgyul Salimova at the Chess Olympiad 2022 in Chennai.jpg', 'Nurgyul Salimova at the 2022 Chess Olympiad', { author: 'Paul Meyer-Dunker', ...LICENSE.bySa4 }),
+  4147103: cutout('goryachkina', 'Aleksandra Goryachkina - Tan Zhongyi, Women\'s Candidates Tournament 2024 01 (cropped).jpg', 'Aleksandra Goryachkina at the Women’s Candidates 2024', { author: 'Eldar Azimov', ...LICENSE.bySa4 }),
+  4168119: cutout('nepomniachtchi', 'Ian Nepomniachtchi in 2024 (cropped v2).jpg', 'Ian Nepomniachtchi at the board in 2024', PEETERS),
+  4264312: cutout('tsolakidou', 'Tsolakidou Stavroula (29199205810) (cropped).jpg', 'Stavroula Tsolakidou at the board', { author: 'Andreas Kontokanis', ...LICENSE.bySa2 }),
+  5000017: cutout('anand', 'Viswanathan Anand (2016).jpeg', 'Viswanathan Anand at the board in 2016', { author: 'Wolfgang Jekel', ...LICENSE.by2 }),
+  5015197: cutout('harika', 'Harika Dronavalli 2008a.jpg', 'Harika Dronavalli at the board in 2008', { author: 'karpidis', ...LICENSE.by2 }),
+  5072786: cutout('aravindh', 'London Chess Classic 2016 Day2-2 (31525646246).jpg', 'Aravindh Chithambaram at the London Chess Classic 2016', { author: 'Wolfgang Jekel', ...LICENSE.by2 }),
+  13413937: cutout('suleymanli', 'Aydin Suleymanli 2023.jpg', 'Aydin Suleymanli at the board in 2023', { author: 'Vladimir Barskij', ...LICENSE.bySa3 }),
+  20000197: cutout('oro', 'FaustinoOroTata2025 (cropped).jpg', 'Faustino Oro at Tata Steel Chess 2025', PEETERS),
+  24126055: cutout('dubov', 'DaniilDubov19a.jpg', 'Daniil Dubov at the board', { ...STEFAN, ...LICENSE.bySa4 }),
+  25073230: cutout('rakshitta', 'Rakshitta.jpg', 'Rakshitta Ravi at the board', { author: 'Amathayop', ...LICENSE.bySa4 }),
 };

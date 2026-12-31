@@ -10,6 +10,7 @@ import { latestForecast, progressOf } from '@/lib/events/progress';
 import { periodOf } from '@/lib/events/ratings';
 import { dueNow, windowsOf } from '@/lib/events/schedule';
 import { ANNOUNCED } from '@/lib/events/series';
+import { parseFideProfile } from '@/lib/events/source';
 import { memoryStore } from '@/lib/events/store';
 import { discover, nextLook, syncEvents, type SyncDeps } from '@/lib/events/sync';
 import { LIVE_SEQ, type EventRecord } from '@/lib/events/types';
@@ -246,7 +247,14 @@ test('a broadcast without the whole field does not take over the announced one',
   fixture.rounds = [];
   fixture.games = [];
   const pass = async (n: number) => { fixture.players = ten.slice(0, n); await discover(deps()); const e = await store.get('prague-masters-2027') as EventRecord; return [e.state, e.config.tourId, e.players.length, placesOpen(e), (await store.forecasts(e.config.slug)).length]; };
-  assert.deepEqual(await pass(0), ['published', 'prague27', 2, 8, 0]);
-  assert.deepEqual(await pass(1), ['published', 'prague27', 2, 8, 0]);
+  assert.deepEqual(await pass(0), ['published', 'prague27', 6, 4, 0]);
+  assert.deepEqual(await pass(1), ['published', 'prague27', 6, 4, 0]);
   assert.deepEqual(await pass(10), ['published', 'prague27', 10, 0, 1]);
+});
+
+test('the ratings on a FIDE profile page', () => {
+  const box = (name: string, value: string) => `<div class="profile-${name} profile-game "><img src="x.svg"><p>${value}</p><p>std</p></div>`;
+  const page = `<div class="profile-info-title "><p>Woman Grandmaster</p></div>${box('standart', '2369')}${box('rapid', 'Not rated')}${box('blitz', '2229')}`;
+  assert.deepEqual(parseFideProfile(page), { title: 'WGM', classical: 2369, rapid: null, blitz: 2229 });
+  assert.throws(() => parseFideProfile('<html>Please try again later</html>'));
 });

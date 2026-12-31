@@ -4,7 +4,7 @@ import type { SyncDeps } from './sync';
 import type { EventClock } from './types';
 
 const KEY = 'fide-ratings';
-/** Lichess limits how fast one address may ask; the rest is read ten minutes later. */
+/** Neither FIDE nor Lichess likes many questions at once; the rest is read ten minutes later. */
 const AT_ONCE = 16;
 
 export type FideRatings = Record<string, FideRating & { period: string }>;

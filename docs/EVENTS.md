@@ -25,7 +25,7 @@ One Vercel cron (`vercel.json`) calls `/api/cron/events` every 3 minutes, all ye
 | No round on | Reads a cached schedule and ends. No Lichess, and no database unless the cache has expired. |
 | Every 3 hours from two days before a published event | The same look as the one below, for late changes of the lineup. |
 | Twice a day | Looks at Lichess's broadcasts for new events up to 21 days ahead, and refreshes fields and pairings. It looks again 45 minutes after the start of an event whose field was still unknown. |
-| The first and the fourth day of a month | Reads the ratings of announced players from FIDE's new list (`lib/events/ratings.ts`), until their event begins. 16 players at a time. |
+| The first and the fourth day of a month | Reads the ratings of announced players from FIDE's new list (`lib/events/ratings.ts`), until their event begins. 16 players at a time, from their pages at FIDE and, if that fails, from Lichess. After a refusal the rest waits six hours, because every look wakes the database. |
 | Classical round on | Reads it every 6 minutes. |
 | Rapid or blitz round on | Reads it every 3 minutes. |
 | Three days after the end | Looks no more. The page stays in the shared cache; see [CACHING.md](CACHING.md). |
