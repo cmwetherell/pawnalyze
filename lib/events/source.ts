@@ -80,9 +80,15 @@ export const lichessSource: EventSource = {
   tour: async id => parseTour(JSON.parse(await get(`/api/broadcast/${id}`, 'application/json')) as { tour: Tour; rounds?: RoundJson[] }),
   field: async id => parseField(JSON.parse(await get(`/broadcast/${id}/players`, 'application/json')) as PlayerJson[]),
   rating: async fideId => {
-    try { return await fideRating(fideId); } catch { /* Lichess has the same list, some days later. */ }
-    const p = JSON.parse(await get(`/api/fide/player/${fideId}`, 'application/json')) as { title?: string; standard?: number; rapid?: number; blitz?: number };
-    return { title: p.title ?? null, classical: p.standard ?? null, rapid: p.rapid ?? null, blitz: p.blitz ?? null };
+    let refused: string;
+    try { return await fideRating(fideId); } catch (err) { refused = err instanceof Error ? err.message : String(err); }
+    // Lichess has the same list, some days later. If it fails too, both reasons are in the log.
+    try {
+      const p = JSON.parse(await get(`/api/fide/player/${fideId}`, 'application/json')) as { title?: string; standard?: number; rapid?: number; blitz?: number };
+      return { title: p.title ?? null, classical: p.standard ?? null, rapid: p.rapid ?? null, blitz: p.blitz ?? null };
+    } catch (err) {
+      throw new Error(`FIDE: ${refused}; Lichess: ${err instanceof Error ? err.message : String(err)}`);
+    }
   },
   games: async (id, rounds, only) => parseEventGames(await get(`/api/broadcast/${only ? `round/${only.roundId}` : id}.${PGN}`, 'application/x-chess-pgn', 60_000), rounds),
 };
