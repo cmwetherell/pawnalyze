@@ -77,17 +77,26 @@ async function BlitzRow({ event }: { event: WrbEvent }) {
 
 export async function PastTournaments() {
   const elite = await getEvents();
+  // Those still to be decided stand on their own, the next one first.
+  const coming = elite.filter(e => !e.over).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  const decided = elite.filter(e => e.over);
   const yearOf = (iso: string) => new Date(iso).getUTCFullYear();
   const known = new Set(TOURNAMENT_YEARS.map(y => y.year));
-  const years: TournamentYear[] = [...new Set(elite.map(e => yearOf(e.startsAt)))].filter(y => !known.has(y)).map(year => ({ year, olympiads: [], events: [] }));
+  const years: TournamentYear[] = [...new Set(decided.map(e => yearOf(e.startsAt)))].filter(y => !known.has(y)).map(year => ({ year, olympiads: [], events: [] }));
   return (
     <Section title="Tournaments">
       <div className="flex flex-col gap-12">
+        {coming.length > 0 && (
+          <div>
+            <Heading level={3} style="h3" className="mb-4">{coming.some(e => e.live || e.done > 0) ? 'On now and upcoming' : 'Upcoming'}</Heading>
+            <Rows label="Upcoming tournaments">{coming.map(e => <EliteRow key={e.slug} event={e} />)}</Rows>
+          </div>
+        )}
         {[...years, ...TOURNAMENT_YEARS].sort((a, b) => b.year - a.year).map(y => (
           <div key={y.year}>
             <Heading level={3} style="h3" className="mb-4">{y.year}</Heading>
             <Rows label={`Tournaments of ${y.year}`}>
-              {elite.filter(e => yearOf(e.startsAt) === y.year).map(e => <EliteRow key={e.slug} event={e} />)}
+              {decided.filter(e => yearOf(e.startsAt) === y.year).map(e => <EliteRow key={e.slug} event={e} />)}
               {y.year === 2026 && BLITZ_EVENTS.map(e => <BlitzRow key={e} event={e} />)}
               {y.olympiads.map(o => <OlympiadRow key={o} event={o} />)}
               {y.events.map(e => <EventRow key={e.href} event={e} />)}

@@ -26,6 +26,9 @@ export function progressOf({ config, players, rounds, games }: Pick<EventRecord,
   return { done, over, live: rounds.some(r => r.status === 'live'), table, winner, tied: over && winner === null ? level : [] };
 }
 
+/** Places of an announced field that nobody has yet. With some open there is a page, but no odds. */
+export const placesOpen = ({ config, players, games }: Pick<EventRecord, 'config' | 'players' | 'games'>): number => (games.length > 0 ? 0 : Math.max(0, (config.size ?? 0) - players.length));
+
 /** Points of the players each one has beaten, plus half of those drawn with. */
 export function sonnebornBerger(games: WrbGame[], points: Map<number, number>, through: number): Map<number, number> {
   const out = new Map<number, number>();

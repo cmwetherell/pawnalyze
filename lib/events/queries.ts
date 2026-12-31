@@ -7,6 +7,7 @@ import { problemsOf, type Problem } from './checks';
 import { isSlug } from './eligibility';
 import { progressOf } from './progress';
 import { windowsOf, type Window } from './schedule';
+import { announcedKey } from './series';
 import { neonStore } from './store';
 import type { EventClock, EventConfig, EventForecast, EventRecord, EventState } from './types';
 
@@ -17,6 +18,8 @@ export const eventTag = (slug: string) => `elite-event-${slug}`;
 export const DISCOVERED = 'discovered-at';
 /** When it is due again: half a day later, or when a field that was still unknown should be there. */
 export const NEXT_LOOK = 'next-look-at';
+/** The announced events as the last look saw them. */
+export const ANNOUNCED_SEEN = 'announced-seen';
 
 export const eventHref = (slug: string) => `/simulations/${slug}`;
 
@@ -109,8 +112,8 @@ export async function getSchedule(): Promise<{ windows: Window[]; lookAt: number
   cacheLife('days');
   cacheTag(SCHEDULE_TAG);
   return orEmpty('event schedule', async () => {
-    const [records, at] = await Promise.all([neonStore.list(), neonStore.meta(NEXT_LOOK)]);
-    return { windows: records.filter(r => r.state === 'published' && r.config.tourId && !progressOf(r).over).flatMap(r => windowsOf(r.config.slug, r.config.clock, r.rounds)), lookAt: Number(at) || 0 };
+    const [records, at, seen] = await Promise.all([neonStore.list(), neonStore.meta(NEXT_LOOK), neonStore.meta(ANNOUNCED_SEEN)]);
+    return { windows: records.filter(r => r.state === 'published' && r.config.tourId && !progressOf(r).over).flatMap(r => windowsOf(r.config.slug, r.config.clock, r.rounds)), lookAt: seen === announcedKey() ? Number(at) || 0 : 0 };
   }, { windows: [], lookAt: 0 });
 }
 

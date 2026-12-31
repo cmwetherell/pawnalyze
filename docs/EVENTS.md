@@ -24,6 +24,7 @@ One Vercel cron (`vercel.json`) calls `/api/cron/events` every 3 minutes, all ye
 | --- | --- |
 | No round on | Reads a cached schedule and ends. No Lichess, and no database unless the cache has expired. |
 | Twice a day | Looks at Lichess's broadcasts for new events up to 21 days ahead, and refreshes fields and pairings. It looks again 45 minutes after the start of an event whose field was still unknown. |
+| The first and the fourth day of a month | Reads the ratings of announced players from FIDE's new list (`lib/events/ratings.ts`), until their event begins. 16 players at a time. |
 | Classical round on | Reads it every 6 minutes. |
 | Rapid or blitz round on | Reads it every 3 minutes. |
 | Three days after the end | Looks no more. The page stays in the shared cache; see [CACHING.md](CACHING.md). |
@@ -60,8 +61,10 @@ results. `todo` is work for a person.
 
 ## Work for a person
 
-- **An event announced, not on Lichess yet**: add it with its field to `ANNOUNCED` in `lib/events/series.ts`, with FIDE IDs
-  and a source. The broadcast takes over by the name in `tour`; check that name once Lichess lists the event.
+- **An event announced, not on Lichess yet**: add it to `ANNOUNCED` in `lib/events/series.ts` as soon as the organizer names
+  players, with FIDE IDs, a source and the full `size` of the field. The page comes with the deployment. While places are open
+  it shows who is confirmed and no odds; add the others as they are named. The broadcast takes over by the name in `tour`
+  once it has the whole field; check that name when Lichess lists the event.
 - **A playoff decided first place**: put the winner in `OVERRIDES`. Until then the page says who is level.
 - **Cut-out photos**: the pages find a free photo by themselves (FIDE ID, Wikidata, Commons) for everyone in a field of up to 20,
   and for the first ten and the strongest of a bigger one. Photos stay in `elite_photos`, so the next event has them. The health

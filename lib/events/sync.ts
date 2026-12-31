@@ -6,17 +6,16 @@ import { finishedOdds } from './checks';
 import { classify, isCandidate, isElite, isMatch, type Tour } from './eligibility';
 import { eventModel } from './model';
 import { handmade } from './photos';
-import { progressOf } from './progress';
+import { placesOpen, progressOf } from './progress';
+import { fideRatings, ratedAs, type FideRatings } from './ratings';
 import { ANNOUNCED, OVERRIDES, type Announced } from './series';
-import { forecastEvent } from './simulate';
+import { SIMS, forecastEvent } from './simulate';
 import { DISCOVER_EVERY } from './schedule';
 import type { EventSource, FieldEntry } from './source';
 import type { EventStore } from './store';
 import { LIVE_SEQ, type EventConfig, type EventPhoto, type EventRecord } from './types';
 import type { WrbGame, WrbPlayer } from '@/lib/wrb/types';
 
-/** A round-robin has few games left to play; a Swiss has to be paired as well. */
-export const SIMS = { 'round-robin': 10_000, match: 10_000, swiss: 2_500 } as const;
 /** Results of a changed model are not mixed with old ones. */
 const MODEL_VERSION = 1;
 const DAY = 86_400_000;
@@ -45,7 +44,8 @@ export const isLimited = (err: unknown) => /HTTP 429/.test(message(err));
 
 const blank = (config: EventConfig): EventRecord => ({ config, state: 'watching', reason: null, players: [], rounds: [], games: [], photos: {}, syncedAt: null, error: null });
 const withOverrides = (c: EventConfig): EventConfig => ({ ...c, ...OVERRIDES[c.slug] });
-const asPlayer = (f: Announced['field'][number]): WrbPlayer => ({ ...f, title: 'GM', performance: null, official: null });
+/** The announced field, with the ratings of the newest FIDE list. */
+const fieldOf = (a: Announced, ratings: FideRatings): WrbPlayer[] => a.field.map(f => ({ ...f, title: null, performance: null, official: null, ...ratedAs(ratings, f.fideId, a.config.clock) }));
 
 // ------------------------------------------------------------------ discovery
 
@@ -67,7 +67,9 @@ export async function discover(deps: SyncDeps): Promise<EventReport[]> {
   };
 
   // Announced fields need no broadcast, so their pages do not depend on Lichess.
-  for (const a of ANNOUNCED) await run(a.config.slug, report => announce(a, report, deps));
+  const { ratings, left, note } = await fideRatings(ANNOUNCED.filter(a => Date.parse(a.config.startsAt) > now).flatMap(a => a.field.map(f => f.fideId)), deps);
+  if (left > 0) reports.push({ slug: 'ratings', state: '', changed: false, forecasts: [], notes: [note ?? `${left} left for the next pass`], lookAgain: now + (note ? 60 : 10) * 60_000 });
+  for (const a of ANNOUNCED) await run(a.config.slug, report => announce(a, ratings, report, deps));
 
   const known = await store.list();
   const listed = await source.tours();
@@ -78,7 +80,7 @@ export async function discover(deps: SyncDeps): Promise<EventReport[]> {
   for (const [id, listedAs] of tours) {
     if (passed.has(id)) continue;
     if (Date.now() > deps.stopAt) { reports.push({ slug: id, state: '', changed: false, forecasts: [], notes: ['left for the next pass'] }); continue; }
-    await run(id, async report => { if (await adopt(listedAs, known, report, deps) === 'no') passed.add(id); });
+    await run(id, async report => { if (await adopt(listedAs, known, ratings, report, deps) === 'no') passed.add(id); });
     await pause();
   }
   await store.putMeta(PASSED_OVER, [...passed].join(' '));
@@ -86,16 +88,18 @@ export async function discover(deps: SyncDeps): Promise<EventReport[]> {
 }
 
 /** The page of an announced event, until its broadcast takes over. */
-async function announce(a: Announced, report: EventReport, deps: SyncDeps): Promise<void> {
+async function announce(a: Announced, ratings: FideRatings, report: EventReport, deps: SyncDeps): Promise<void> {
   const old = await deps.store.get(a.config.slug);
   report.state = old?.state ?? 'published';
   if (old?.config.tourId || deps.now > Date.parse(a.config.endsAt)) return;
-  const record: EventRecord = { ...(old ?? blank({ ...a.config, tourId: null, winner: null })), config: withOverrides({ ...a.config, tourId: null, winner: null }), state: 'published', players: a.field.map(asPlayer) };
+  // Once it has begun the ratings are those it began with.
+  const players = old && deps.now > Date.parse(a.config.startsAt) ? old.players : fieldOf(a, ratings);
+  const record: EventRecord = { ...(old ?? blank({ ...a.config, tourId: null, winner: null })), config: withOverrides({ ...a.config, tourId: null, winner: null }), state: 'published', players };
   await finish(record, old, report, deps);
 }
 
 /** Reads one broadcast and decides what becomes of it. "no": its field is known, and it is not for this site. */
-async function adopt(listed: Tour, known: EventRecord[], report: EventReport, deps: SyncDeps): Promise<'no' | void> {
+async function adopt(listed: Tour, known: EventRecord[], ratings: FideRatings, report: EventReport, deps: SyncDeps): Promise<'no' | void> {
   const { source, pause, now } = deps;
   const { id } = listed;
   const old = known.find(e => e.config.tourId === id) ?? known.find(e => ANNOUNCED.some(a => a.config.slug === e.config.slug && a.tour.test(listed.name)));
@@ -116,19 +120,22 @@ async function adopt(listed: Tour, known: EventRecord[], report: EventReport, de
   if (old) { config.slug = old.config.slug; config.name = old.config.name; config.winner = old.config.winner; }
   report.slug = config.slug;
   // An announced event says what the broadcast leaves out.
-  const said = ANNOUNCED.find(a => a.config.slug === config.slug)?.config;
-  if (said) Object.assign(config, { playoff: said.playoff, spots: said.spots, location: said.location, website: said.website });
+  const announced = ANNOUNCED.find(a => a.config.slug === config.slug);
+  const said = announced?.config;
+  if (said) Object.assign(config, { size: said.size, playoff: said.playoff, spots: said.spots, location: said.location, website: said.website });
   const record: EventRecord = { ...(old ?? blank(config)), config: withOverrides(config), state, reason, rounds: read.rounds };
 
-  // Until Lichess has the field, the announced one stays.
-  if (field.length >= 2) record.players = merge(field, state === 'published');
-  if (record.state === 'published' && (config.kind === 'match' ? record.players.length !== 2 : record.players.length < 4)) {
+  // Until Lichess has the whole field, the announced one stays, and so does its page.
+  const whole = !announced || field.length >= (said?.size ?? announced.field.length) || (now > Date.parse(config.startsAt) && field.length >= announced.field.length);
+  if (!whole) record.players = fieldOf(announced, ratings);
+  else if (field.length >= 2) record.players = merge(field, state === 'published');
+  if (whole && record.state === 'published' && (config.kind === 'match' ? record.players.length !== 2 : record.players.length < 4)) {
     record.state = 'watching';
     record.reason = 'the field is not known yet';
     report.lookAgain = Date.parse(config.startsAt) + 45 * 60_000;
   }
   // The field of a round-robin says how many rounds there are; a mismatch means someone is missing.
-  if (record.state === 'published' && config.kind === 'round-robin') {
+  if (whole && record.state === 'published' && config.kind === 'round-robin') {
     const n = record.players.length;
     if ((n % 2 ? n : n - 1) * config.cycles !== config.rounds) {
       if (old?.state === 'published' && old.players.length > n) record.players = old.players;
@@ -239,6 +246,11 @@ function stateAt(record: EventRecord, seq: number, done: number): WrbGame[] {
 /** A forecast after every round, the past ones too, and one that follows the round being played. Made again when a result, a rating or the field changes. */
 async function forecastMissing(record: EventRecord, { store, stopAt }: SyncDeps): Promise<number[]> {
   const { config, players, games } = record;
+  if (placesOpen(record) > 0) {
+    // Odds against nobody say nothing; those of a field that has lost a player are wrong.
+    for (const f of await store.forecasts(config.slug)) await store.dropForecast(config.slug, f.seq);
+    return [];
+  }
   const { done, over } = progressOf(record);
   const have = new Map((await store.forecasts(config.slug)).map(f => [f.seq, f.basis]));
   const partial = !over && games.some(g => g.number > done && g.result !== null);

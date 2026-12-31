@@ -14,7 +14,7 @@ import { Tag } from '@/components/ui/Tag';
 import { TextLink } from '@/components/ui/TextLink';
 import { WrbPlayerGames } from '@/components/wrb/WrbPlayerGames';
 import { FormLine, PlayerProgress } from '@/components/wrb/WrbPlayerPage';
-import { latestForecast, progressOf, tableOf, unitOf } from '@/lib/events/progress';
+import { latestForecast, placesOpen, progressOf, tableOf, unitOf } from '@/lib/events/progress';
 import { asWrbData, eventHref, type EventData } from '@/lib/events/queries';
 import { LIVE_SEQ } from '@/lib/events/types';
 import { formatPct } from '@/lib/format';
@@ -44,6 +44,8 @@ export function EventPlayerPage({ data, fideId }: { data: EventData; fideId: num
   const [prev, next] = [table[at - 1], table[at + 1]];
   const scores = entries.flatMap(e => (e.game && e.game.score !== null ? [e.game.score] : []));
   const seed = [...record.players].sort((a, b) => b.rating - a.rating).findIndex(p => p.fideId === fideId) + 1;
+  // A seed means something once everyone is known.
+  const open = placesOpen(record);
   const now = over ? undefined : latestForecast(forecasts)?.odds.find(o => o.fideId === fideId);
   const from = Math.max(0, Math.min(at - Math.floor(NEIGHBORS / 2), table.length - NEIGHBORS));
 
@@ -56,7 +58,7 @@ export function EventPlayerPage({ data, fideId }: { data: EventData; fideId: num
         facts={[
           <div key="event" className="flex flex-wrap items-center gap-x-3 lg:flex-col lg:items-start">
             <TextLink standalone href={href}>{config.name}</TextLink>
-            <span className="inline-flex items-center gap-2 font-normal text-ink-2"><Flag code={player.fed} size="xs" decorative />{player.fed}, rating {player.rating}, seeded {ordinal(seed)}</span>
+            <span className="inline-flex items-center gap-2 font-normal text-ink-2"><Flag code={player.fed} size="xs" decorative />{player.fed}, rating {player.rating}{open > 0 ? '' : `, seeded ${ordinal(seed)}`}</span>
           </div>,
         ]}
         crumbActions={
@@ -73,6 +75,7 @@ export function EventPlayerPage({ data, fideId }: { data: EventData; fideId: num
           items={[
             done > 0
               ? { key: 'rank', label: 'Place', size: 'lg', value: ordinal(standing.rank), sub: `of ${table.length}, ${over ? 'final' : `after ${unitOf(config.kind)} ${done} of ${config.rounds}`}` }
+              : open > 0 ? { key: 'rank', label: 'Rating', size: 'lg', value: player.rating, sub: `${open} players to be announced` }
               : { key: 'rank', label: 'Seed', size: 'lg', value: ordinal(seed), sub: `of ${table.length}` },
             { key: 'points', label: 'Points', size: 'lg', value: formatPoints(standing.points) || '0', sub: [[1, 'W'], [0.5, 'D'], [0, 'L']].map(([v, l]) => `${scores.filter(s => s === v).length}${l}`).join(' ') },
             {
@@ -103,7 +106,7 @@ export function EventPlayerPage({ data, fideId }: { data: EventData; fideId: num
                 />
               ))}
             </Rows>
-            <TextLink standalone href={`${href}#${config.kind === 'match' ? '' : done > 0 ? 'standings' : 'odds'}`} className="mt-2">{config.kind === 'match' ? 'The match' : done > 0 ? 'Full standings' : 'All the odds'}</TextLink>
+            <TextLink standalone href={`${href}#${config.kind === 'match' ? '' : done > 0 ? 'standings' : open > 0 ? 'field' : 'odds'}`} className="mt-2">{config.kind === 'match' ? 'The match' : done > 0 ? 'Full standings' : open > 0 ? 'The event' : 'All the odds'}</TextLink>
           </Part>
         </div>
       </Section>

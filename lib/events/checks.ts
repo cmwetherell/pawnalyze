@@ -1,7 +1,7 @@
 /** What has to be true of an event at any time. The health route shows what is not; the recurring check acts on it. Pure. */
 import { whitePoints } from '@/lib/wrb/standings';
 import { handmade } from './photos';
-import { latestForecast, progressOf } from './progress';
+import { latestForecast, placesOpen, progressOf } from './progress';
 import { dueNow, windowsOf } from './schedule';
 import type { EventForecast, EventOdds, EventRecord } from './types';
 
@@ -40,7 +40,9 @@ export function problemsOf(record: EventRecord, forecasts: EventForecast[], now:
   if (tied.length > 0) todo(`level for first: ${tied.join(', ')}. Name the winner in OVERRIDES (lib/events/series.ts)`);
 
   const latest = latestForecast(forecasts);
-  if (!latest) error('no forecast');
+  const open = placesOpen(record);
+  if (open > 0) todo(`${open} of ${config.size} places are open. Add whoever is announced to ANNOUNCED (lib/events/series.ts)`);
+  else if (!latest) error('no forecast');
   else {
     const sum = latest.odds.reduce((a, o) => a + o.pTitle, 0);
     if (Math.abs(sum - 1) > 0.005) error(`title chances add up to ${sum.toFixed(3)}`);

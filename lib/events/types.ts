@@ -15,6 +15,8 @@ export interface EventConfig {
   kind: EventKind;
   /** Games between each pair of a round-robin, or of the match. */
   cycles: number;
+  /** Players of an announced round-robin once it is complete: the field may be known only in part. */
+  size?: number;
   rounds: number;
   clock: EventClock;
   timeControl: string;

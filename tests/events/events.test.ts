@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { problemsOf } from '@/lib/events/checks';
 import { classify, eventName, isCandidate, isElite, isMatch, isSlug, slugOf } from '@/lib/events/eligibility';
 import { photoOf } from '@/lib/events/photos';
-import { latestForecast, progressOf } from '@/lib/events/progress';
+import { latestForecast, placesOpen, progressOf } from '@/lib/events/progress';
+import { periodOf } from '@/lib/events/ratings';
 import { dueNow, windowsOf } from '@/lib/events/schedule';
 import { ANNOUNCED } from '@/lib/events/series';
 import { memoryStore } from '@/lib/events/store';
@@ -81,9 +82,12 @@ test('announced events have a page before Lichess lists them', async () => {
   for (const a of ANNOUNCED) {
     const e = await store.get(a.config.slug) as EventRecord;
     assert.equal(e.state, 'published');
-    assert.equal(e.config.kind === 'round-robin' && (e.players.length - 1) * e.config.cycles, e.config.rounds);
+    const open = placesOpen(e);
+    assert.equal(e.config.kind === 'round-robin' && (e.players.length + open - 1) * e.config.cycles, e.config.rounds);
+    assert.equal(isSlug(a.config.slug) && a.config.slug, slugOf(a.config.name));
     assert.equal(new Set(e.players.map(p => p.fideId)).size, e.players.length);
     const [f] = await store.forecasts(a.config.slug);
+    if (open > 0) { assert.equal(f, undefined); assert.deepEqual(problemsOf(e, [], source.now).filter(p => p.level === 'error'), []); continue; }
     assert.ok(Math.abs(f.odds.reduce((s, o) => s + o.pTitle, 0) - 1) < 1e-9);
     assert.deepEqual(problemsOf(e, [f], source.now).filter(p => p.level === 'error'), []);
   }
@@ -172,8 +176,8 @@ test('a duel nobody announced, which ends level', async () => {
   source.now = source.start(1) - 5 * HOUR;
   const first = await discover(deps());
   assert.ok(!(await store.list()).some(e => e.config.tourId));
-  assert.equal(nextLook(first, source.now), source.start(1) + 0.75 * HOUR);
-  source.now = nextLook(first, source.now);
+  assert.equal(nextLook(first.filter(r => r.slug !== 'ratings'), source.now), source.start(1) + 0.75 * HOUR);
+  source.now = nextLook(first.filter(r => r.slug !== 'ratings'), source.now);
   await discover(deps());
   assert.equal((await only()).state, 'published');
   source.now = source.start(8) + 6 * HOUR;
@@ -192,4 +196,56 @@ test('a player seen once has a photo at the next event', async () => {
   await discover({ ...deps(), photos: async ps => { asked.push(...ps.map(p => p.fideId)); return {}; } });
   assert.ok(asked.includes(14205483) && !asked.includes(46616543));
   assert.ok((await only()).photos[46616543]);
+});
+
+test('announced players start with the ratings of the newest list', async () => {
+  const { source, store, deps } = setUp('tata-steel-masters-2026');
+  const rating = async (slug: string) => (await store.get(slug))?.players[0].rating;
+  let list = 2700;
+  source.rating = async () => ({ title: 'GM', classical: list, rapid: list - 50, blitz: null });
+  const all = async () => { for (let i = 0; i < 4; i++) await discover(deps()); };
+  source.now = Date.UTC(2026, 11, 31);
+  // One pass does not ask for everyone, and comes back soon.
+  assert.ok(nextLook(await discover(deps()), source.now) < source.now + HOUR);
+  await all();
+  assert.equal(await rating('prague-masters-2027'), 2700);
+  assert.equal(await rating('tata-steel-india-rapid-2027'), 2650);
+  assert.equal(await rating('tata-steel-india-blitz-2027'), 2788);
+  const before = (await store.forecasts('tata-steel-masters-2027'))[0].basis;
+  source.asked = 0;
+  await discover(deps());
+  assert.ok(source.asked < 5, 'read once a list');
+  list = 2720;
+  source.now = Date.UTC(2027, 0, 1, 6);
+  await all();
+  assert.equal(await rating('tata-steel-masters-2027'), 2720);
+  assert.notEqual((await store.forecasts('tata-steel-masters-2027'))[0].basis, before);
+  // An event that has begun keeps the ratings it began with.
+  list = 2600;
+  source.now = Date.UTC(2027, 1, 1, 6);
+  await all();
+  assert.equal(await rating('tata-steel-masters-2027'), 2720);
+  assert.equal(await rating('prague-masters-2027'), 2600);
+  assert.deepEqual([Date.UTC(2027, 1, 3), Date.UTC(2027, 1, 4)].map(periodOf), ['2027-02a', '2027-02b']);
+  // Refused by Lichess: the ratings stay, and so do the pages.
+  source.rating = async () => { throw new Error('HTTP 429 from /'); };
+  source.now = Date.UTC(2027, 1, 5);
+  await discover(deps());
+  assert.equal(await rating('prague-masters-2027'), 2600);
+});
+
+test('a broadcast without the whole field does not take over the announced one', async () => {
+  const { source, store, deps } = setUp('tata-steel-masters-2026');
+  const { fixture } = source;
+  source.now = Date.UTC(2027, 1, 1);
+  await discover(deps());
+  const [start, end] = [Date.UTC(2027, 1, 17, 14, 15), Date.UTC(2027, 1, 26, 15)];
+  fixture.tour = { id: 'prague27', name: 'Prague International Chess Festival 2027 | Masters', tier: 5, info: { format: '10-player round-robin', fideTC: 'standard', location: 'Prague, Czechia' }, dates: [start, end] };
+  const ten = fixture.players.slice(0, 10);
+  fixture.rounds = [];
+  fixture.games = [];
+  const pass = async (n: number) => { fixture.players = ten.slice(0, n); await discover(deps()); const e = await store.get('prague-masters-2027') as EventRecord; return [e.state, e.config.tourId, e.players.length, placesOpen(e), (await store.forecasts(e.config.slug)).length]; };
+  assert.deepEqual(await pass(0), ['published', 'prague27', 2, 8, 0]);
+  assert.deepEqual(await pass(1), ['published', 'prague27', 2, 8, 0]);
+  assert.deepEqual(await pass(10), ['published', 'prague27', 10, 0, 1]);
 });

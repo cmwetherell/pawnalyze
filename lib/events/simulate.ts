@@ -5,6 +5,8 @@ import { extraPoints, whitePoints } from '@/lib/wrb/standings';
 import type { WrbGame, WrbPlayer } from '@/lib/wrb/types';
 import type { EventConfig, EventOdds } from './types';
 
+/** A round-robin has few games left to play; a Swiss has to be paired as well. */
+export const SIMS = { 'round-robin': 10_000, match: 10_000, swiss: 2_500 } as const;
 /** Players further down a Swiss than this do not reach the first places in any run worth counting. */
 const FIELD = 120;
 const PODIUM = 3;
