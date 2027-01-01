@@ -8,7 +8,7 @@ import { eventModel } from './model';
 import { handmade } from './photos';
 import { counted, fieldFrom, lateOpen, lineupOf, placesOpen } from './lineup';
 import { progressOf } from './progress';
-import { fideRatings, ratedAs, type FideRatings } from './ratings';
+import { fideRatings, ratedAs, type FideList, type FideRatings } from './ratings';
 import { ANNOUNCED, OVERRIDES, type Announced } from './series';
 import { SIMS, forecastEvent } from './simulate';
 import { startOf } from './start';
@@ -40,6 +40,8 @@ export interface SyncDeps {
   pause: () => Promise<void>;
   /** No new work after this moment. */
   stopAt: number;
+  /** This month's ratings as the repository has them. */
+  fideList?: FideList;
 }
 
 export interface EventReport { slug: string; state: string; changed: boolean; forecasts: number[]; notes: string[]; /** The field is unknown until then. */ lookAgain?: number }
