@@ -22,6 +22,8 @@ export interface ScenarioRound {
 interface ScenarioPanelProps {
   title: string;
   rounds: ScenarioRound[];
+  /** What the row of buttons holds, when it is not rounds. */
+  roundsLabel?: string;
   round: string;
   onRound: (key: string) => void;
   /** Search, sort, view switch. */
@@ -61,7 +63,7 @@ const isAction = (p: ScenarioPanelProps['primary']): p is { label: string; onCli
   typeof p === 'object' && p !== null && 'onClick' in p && 'label' in p;
 
 /** The instrument both scenario builders share. */
-export function ScenarioPanel({ title, rounds, round, onRound, tools, summary, primary, onReset, collapsible = false, note, fit = false, scroll = 'always', bare = false, className, children }: ScenarioPanelProps) {
+export function ScenarioPanel({ title, rounds, roundsLabel = 'Rounds', round, onRound, tools, summary, primary, onReset, collapsible = false, note, fit = false, scroll = 'always', bare = false, className, children }: ScenarioPanelProps) {
   const id = useId();
   const [folded, setFolded] = useState(false);
   const current = rounds.find(r => r.key === round);
@@ -74,7 +76,7 @@ export function ScenarioPanel({ title, rounds, round, onRound, tools, summary, p
         <div className="mt-3">
           {/* The scroller reaches 4px past its box for focus rings; chips keep theirs inside, so cut them on the panel's edge. */}
           <div className="overflow-x-clip">
-            <ScrollRow label="Rounds" arrows drag follow='[aria-pressed="true"]' followKey={round}>
+            <ScrollRow label={roundsLabel} arrows drag follow='[aria-pressed="true"]' followKey={round}>
               {rounds.map(r => {
                 const on = r.key === round;
                 return (
