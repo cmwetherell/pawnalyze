@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { RESULT_CACHE_HEADERS } from "@/lib/cacheHeaders";
-import { createKysely } from "@vercel/postgres-kysely";
+import { openDb } from '@/lib/db';
 import { sql } from "kysely";
 
 const MAX_RECORDS = 10000;
@@ -18,7 +18,7 @@ interface Database {
 export async function GET(req: NextRequest) {
   try {
     void req.nextUrl.searchParams; // at request time, not at build
-    const db = createKysely<Database>();
+    const db = openDb<Database>();
     const table = "olympiad_2024";
 
     // Fetch the unique rounds list and find the max round

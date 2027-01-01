@@ -1,5 +1,5 @@
 import { cacheLife, cacheTag } from 'next/cache'
-import { createKysely } from '@vercel/postgres-kysely'
+import { openDb } from '@/lib/db'
 import { sql } from 'kysely'
 
 interface Database {
@@ -35,7 +35,7 @@ export async function getBaseSimulationData(
   cacheTag(`sims-${eventTable}`)
   console.info(`[db] loading simulations: ${eventTable}`)
 
-  const db = createKysely<Database>()
+  const db = openDb<Database>()
 
   const numberedSubquery = db
     .selectFrom(eventTable)
@@ -72,7 +72,7 @@ export async function getSimulatedRoundData(
 
   if (filters.length === 0) return []
 
-  const db = createKysely<Database>()
+  const db = openDb<Database>()
 
   // Find the highest round to filter against
   const roundsUnique = await db.selectFrom(eventTable).select('Round').distinct().execute()

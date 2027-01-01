@@ -1,7 +1,7 @@
 import { cacheLife, cacheTag } from 'next/cache';
 
 import { fromDb } from '@/lib/fromDb';
-import { createKysely } from '@vercel/postgres-kysely';
+import { openDb } from '@/lib/db';
 import { sql } from 'kysely';
 
 import { TAGS } from './config';
@@ -49,7 +49,7 @@ export interface WccDatabase {
   wcc_2026_market: MarketTable;
 }
 
-const db = () => createKysely<WccDatabase>();
+const db = () => openDb<WccDatabase>();
 
 /** A missing table (pipeline not deployed yet) reads as "no data" rather than an error. */
 function isMissingRelation(err: unknown): boolean {
