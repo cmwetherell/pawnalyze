@@ -20,6 +20,7 @@ import { eventModel } from '@/lib/events/model';
 import { favorites, forecastLabel, historyOf, latestForecast, progressOf, unitOf, type Progress } from '@/lib/events/progress';
 import { counted, lateOpen, lineupNotes, placesOpen } from '@/lib/events/lineup';
 import { eventHref, type EventData } from '@/lib/events/queries';
+import type { Sibling } from '@/lib/events/siblings';
 import { SIMS } from '@/lib/events/simulate';
 import { LIVE_SEQ, type EventForecast, type EventRecord } from '@/lib/events/types';
 import { formatPct } from '@/lib/format';
@@ -42,7 +43,7 @@ export const formatLine = ({ kind, cycles, rounds }: Pick<EventRecord['config'],
 const toLive = (r: WrbRound): LiveRound => ({ id: r.roundId, stage: r.stage, number: r.number, startsAt: r.startsAt ? Date.parse(r.startsAt) : null, ongoing: r.status === 'live', finished: r.status === 'finished' });
 
 /** Any elite event: a round-robin or a Swiss, before, during and after it. Everything on it comes from the elite_* tables. */
-export function EventPage({ record, forecasts }: EventData) {
+export function EventPage({ record, forecasts, siblings }: EventData & { siblings: Sibling[] }) {
   const { config, players, rounds } = record;
   const href = eventHref(config.slug);
   const progress = progressOf(record);
@@ -82,6 +83,7 @@ export function EventPage({ record, forecasts }: EventData) {
     <Page kind="dashboard">
       <PageHead
         title={config.name} crumbs={[{ label: 'Simulations', href: '/simulations' }, { label: config.name }]}
+        switcher={siblings.length > 0 ? siblings.map(s => ({ label: s.label, href: eventHref(s.slug), active: s.slug === config.slug })) : undefined}
         status={<Tag tone={status.live ? 'live' : 'neutral'} icon={status.done ? 'check' : undefined}>{status.text}</Tag>}
         lead={lead} foldLead
         facts={[
