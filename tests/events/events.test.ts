@@ -245,6 +245,8 @@ test('ratings in the repository need no question, in their month only', async ()
   const all = [...new Set(ANNOUNCED.flatMap(a => a.field.map(f => f.fideId)))];
   const fideList = { month: '2027-01', players: Object.fromEntries(all.map(id => [id, { title: 'GM', classical: 2777, rapid: 2700, blitz: 2700 }])) };
   const rating = async () => (await store.get('prague-masters-2027'))?.players.find(p => p.fideId === held)?.rating;
+  // Lichess may answer on the 1st with last month's ratings.
+  await store.putMeta('fide-ratings', JSON.stringify({ [held]: { title: 'GM', classical: 2700, rapid: 2700, blitz: 2700, period: '2027-01a' } }));
   for (const day of [1, 5]) {
     source.now = Date.UTC(2027, 0, day, 6);
     const reports = await discover({ ...deps(), fideList });
