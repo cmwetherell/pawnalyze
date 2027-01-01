@@ -25,7 +25,8 @@ export async function fideRatings(ids: number[], { source, store, now, pause, st
   // What the repository holds of this month's list is final and needs no question.
   const final = `${period.slice(0, 7)}b`;
   const held = fideList?.month === period.slice(0, 7) ? fideList.players : {};
-  const unread = [...new Set(ids)].filter(id => ratings[id]?.period !== period && ratings[id]?.period !== final);
+  // It also replaces what Lichess said on the first days, which may still be last month's list.
+  const unread = [...new Set(ids)].filter(id => ratings[id]?.period !== final && (held[id] || ratings[id]?.period !== period));
   for (const id of unread) if (held[id]) ratings[id] = { ...held[id], period: final };
   const old = unread.filter(id => !held[id]);
   let read = 0;
