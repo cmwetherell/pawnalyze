@@ -9,6 +9,7 @@ import { counted } from './lineup';
 import { favorites, progressOf } from './progress';
 import { windowsOf, type Window } from './schedule';
 import { announcedKey } from './series';
+import { siblingsOf, type Sibling } from './siblings';
 import { neonStore } from './store';
 import type { EventClock, EventConfig, EventForecast, EventRecord, EventState } from './types';
 
@@ -55,6 +56,21 @@ async function readEvent(slug: string): Promise<EventData | null> {
     const record = await neonStore.get(slug);
     return record?.state === 'published' ? { record, forecasts: await neonStore.forecasts(slug) } : null;
   }, null);
+}
+
+/**
+ * The same tournament for the other section or at the other speed. With the event's own tag and not through `getEvents`,
+ * whose tag would send every finished page back whenever a live event changes. Siblings are found by the same look.
+ */
+export async function getSiblings(slug: string): Promise<Sibling[]> {
+  'use cache: remote';
+  cacheLife('max');
+  cacheTag(eventTag(slug));
+  return orEmpty(`siblings of ${slug}`, async () => {
+    const all = (await neonStore.list()).filter(r => r.state === 'published').map(r => r.config);
+    const event = all.find(c => c.slug === slug);
+    return event ? siblingsOf(event, all) : [];
+  }, []);
 }
 
 export interface EventSummary {

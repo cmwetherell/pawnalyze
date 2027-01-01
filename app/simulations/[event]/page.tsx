@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { EventPage, formatLine } from '@/components/events/EventPage';
 import { lateOpen, placesOpen } from '@/lib/events/lineup';
 import { favorites, latestForecast, progressOf, unitOf } from '@/lib/events/progress';
-import { eventHref, getEvent, getEvents } from '@/lib/events/queries';
+import { eventHref, getEvent, getEvents, getSiblings } from '@/lib/events/queries';
 import { formatPct } from '@/lib/format';
 import { pageMeta } from '@/lib/meta';
 import { printName } from '@/lib/wrb/config';
@@ -37,5 +37,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Page({ params }: Props) {
   const data = await getEvent((await params).event);
   if (!data) notFound();
-  return <EventPage {...data} />;
+  return <EventPage {...data} siblings={await getSiblings(data.record.config.slug)} />;
 }
