@@ -22,6 +22,7 @@ interface PageHeadProps {
   actions?: ReactNode;
   /** Small buttons at the right end of the breadcrumb line, for a page whose figure should start high. */
   crumbActions?: ReactNode;
+  /** Four stand two by two on a phone. */
   switcher?: LinkItem[];
   tabs?: LinkItem[];
   media?: ReactNode;
@@ -42,7 +43,7 @@ export function PageHead({ title, size = 'h1', crumbs, lead, foldLead = false, f
         <div className={cn('flex flex-wrap items-center justify-between gap-x-3 gap-y-2 md:mb-4', switcher || crumbActions ? 'mb-3' : 'mb-1')}>
           {crumbs ? <Breadcrumb items={crumbs} compact={Boolean(switcher || crumbActions)} /> : <span />}
           {crumbActions && <div className="flex flex-wrap items-center gap-3">{crumbActions}</div>}
-          {switcher && <Segmented role="nav" ariaLabel="Section" size="sm" value={switcher.find(s => s.active)?.href ?? ''} items={switcher.map(s => ({ value: s.href, label: s.label, href: s.href }))} />}
+          {switcher && <Segmented role="nav" ariaLabel="Section" size="sm" value={switcher.find(s => s.active)?.href ?? ''} items={switcher.map(s => ({ value: s.href, label: s.label, href: s.href }))} className={cn(switcher.length > 3 && 'max-sm:flex max-sm:w-full max-sm:[&>a]:basis-2/5')} />}
         </div>
       )}
       {/* Both start on one line, so the title stands at the same height whatever is beside it. A mega title is taller than its aside: they end on one line. */}
