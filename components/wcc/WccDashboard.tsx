@@ -120,6 +120,7 @@ export default function WccDashboard({ players, games, run, summary, history, ma
     const t = parseTheta(qs.get('t'));
     restored.current = true;
     if (finished) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is only known in the browser, after hydration
     if (p.size) setPicks(p);
     if (c !== null && !colorKnown) setColor(c);
     if (r.g !== 0 || r.s !== 0) { setOffsets(r); requestGrid(); }

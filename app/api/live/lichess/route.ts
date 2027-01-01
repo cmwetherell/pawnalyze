@@ -34,7 +34,7 @@ async function isOurs(path: string): Promise<boolean> {
   if (!m) return false;
   if (elite.some(e => e?.record.rounds.some(r => r.roundId === (m[1] ?? m[2])))) return true;
   const events = Object.keys(WRB_EVENTS) as WrbEvent[];
-  const data = await Promise.all(events.map(getWrbData));
+  const data = await Promise.all(events.map((e) => getWrbData(e)));
   return data.some(d => d.rounds.some(r => r.roundId === (m[1] ?? m[2])));
 }
 

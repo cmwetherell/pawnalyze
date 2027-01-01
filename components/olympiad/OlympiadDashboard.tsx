@@ -177,6 +177,7 @@ export function OlympiadDashboard({
     const teamParam = Number(qs.get('team'));
     const teamOk = participantIds.has(teamParam);
     if (teamOk) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is only known in the browser, after hydration
       setSelectedTeamId(teamParam);
       // A shared team link lands on the team, unless the link names another place on the page.
       landing.current = ['', '#team'].includes(window.location.hash);
