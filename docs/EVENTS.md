@@ -34,6 +34,14 @@ A forecast is made again only when a result, a rating or the field changed: 10,0
 2,500 for a Swiss. The moves on the boards come from Lichess straight to the browser. See below for
 the home page.
 
+### What if
+
+A reader can pick results of games still to play, and the odds follow (`components/events/WhatIf.tsx`). The simulator of the site
+runs in a worker in the reader's browser, 20,000 simulations in under half a second on a computer, so it costs no server time and
+no database. A picked game counts as played: `lib/events/start.ts` gives both the site and the reader the same state to start from.
+Games are listed by round, by game in a match, and by player while the pairings are not known. A move under one point is not
+shown, because two samples differ by that much. A Swiss has none: who meets whom depends on the results.
+
 ### The home page
 
 `lib/home/pick.ts` decides, again every hour and after every change of an event:

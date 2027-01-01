@@ -6,11 +6,12 @@ import { finishedOdds } from './checks';
 import { classify, isCandidate, isElite, isMatch, type Tour } from './eligibility';
 import { eventModel } from './model';
 import { handmade } from './photos';
-import { counted, fieldFrom, lateOpen, lineupOf, placesOpen, standIns } from './lineup';
+import { counted, fieldFrom, lateOpen, lineupOf, placesOpen } from './lineup';
 import { progressOf } from './progress';
 import { fideRatings, ratedAs, type FideRatings } from './ratings';
 import { ANNOUNCED, OVERRIDES, type Announced } from './series';
 import { SIMS, forecastEvent } from './simulate';
+import { startOf } from './start';
 import { DISCOVER_EVERY } from './schedule';
 import type { EventSource, FieldEntry } from './source';
 import type { EventStore } from './store';
@@ -261,13 +262,6 @@ const sorted = (v: unknown) => JSON.stringify(v, (_, x) => (x && typeof x === 'o
 
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
 
-/** The state after round `seq`, or as it stands now: what the simulations start from. */
-function stateAt(record: EventRecord, seq: number, done: number): WrbGame[] {
-  if (seq === LIVE_SEQ) return record.games;
-  // Pairings already known for the next round count for the newest state only; a round-robin has them all from the start.
-  return record.games.filter(g => g.number <= seq || record.config.kind !== 'swiss' || (seq === done && g.number === seq + 1)).map(g => (g.number <= seq ? g : { ...g, result: null }));
-}
-
 /** A forecast after every round, the past ones too, and one that follows the round being played. Made again when a result, a rating or the field changes. */
 async function forecastMissing(record: EventRecord, { store, stopAt }: SyncDeps): Promise<number[]> {
   const { config, games } = record;
@@ -286,16 +280,14 @@ async function forecastMissing(record: EventRecord, { store, stopAt }: SyncDeps)
   const made: number[] = [];
   for (const seq of seqs) {
     if (Date.now() > stopAt) break;
-    const c = counted({ ...record, games: stateAt(record, seq, done) }, seq);
-    const known = c.games;
-    const players = late ? [...c.players, ...standIns(record)] : c.players;
-    const field = players.map(p => `${p.fideId}:${p.rating}`).sort().join() + (c.gone.size > 0 ? `;${[...c.gone].sort().join()}` : '');
+    const start = startOf(record, seq, done);
+    const { players, games: known, gone } = start;
+    const field = players.map(p => `${p.fideId}:${p.rating}`).sort().join() + (gone.size > 0 ? `;${[...gone].sort().join()}` : '');
     const basis = hash(JSON.stringify([MODEL_VERSION, model, config.rounds, config.cycles, config.spots?.n, config.playoff, field, seq === done && over ? config.winner : 0, known.map(g => [g.whiteId, g.blackId, g.result, g.number])]));
     if (have.get(seq) === basis) continue;
     const sims = SIMS[config.kind];
-    const through = Math.min(seq, done);
     // The end is a fact, not a forecast.
-    const odds = seq === done && over ? finishedOdds(record) : forecastEvent({ config, players: players.map(p => (through === done && c.gone.size === 0 ? p : { ...p, official: null })), games: known, done: through, model, gone: c.gone, sims });
+    const odds = seq === done && over ? finishedOdds(record) : forecastEvent({ ...start, sims });
     if (odds === null) continue;
     await store.putForecast(config.slug, { seq, basis, sims, odds });
     made.push(seq);
