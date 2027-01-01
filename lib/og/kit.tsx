@@ -69,6 +69,9 @@ async function draw(card: ReactElement, fonts: OgFont[]): Promise<Response> {
   return new Response(bytes, { headers: image.headers });
 }
 
+/** A card with the site's faces and no fallback, for tests. */
+export const drawOg = (card: ReactElement): Promise<Response> => draw(card, loadFonts());
+
 const why = (err: unknown) => (err instanceof Error ? `${err.name}: ${err.message}` : JSON.stringify(err));
 
 /**

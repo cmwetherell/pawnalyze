@@ -2,10 +2,10 @@ import type { Metadata } from 'next';
 
 const SITE = 'Pawnalyze';
 
-/** A page's title and description, for the tab, search results and shared links alike. `image: 'site'` for pages without their own share image. */
-export function pageMeta(name: string, description: string, { path, image }: { path: string; image?: 'site' }): Metadata {
+/** A page's title and description, for the tab, search results and shared links alike. `image` for pages without their own share image: 'site', or the address of another page's. */
+export function pageMeta(name: string, description: string, { path, image }: { path: string; image?: string }): Metadata {
   const title = `${name} | ${SITE}`;
-  const images = image === 'site' ? ['/opengraph-image'] : undefined;
+  const images = image && [image === 'site' ? '/opengraph-image' : image];
   return {
     title,
     description,

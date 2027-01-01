@@ -1,8 +1,10 @@
-const OG_FILES = ['./assets/fonts/*-og.ttf', './node_modules/flag-icons/flags/4x3/*.svg', './public/players/wcc/*-og.png'];
+const OG_FILES = ['./assets/fonts/*-og.ttf', './node_modules/flag-icons/flags/4x3/*.svg', './public/players/wcc/*-og.png', './public/players/wrb/*-og.png'];
 const OG_ROUTES = [
   '/opengraph-image',
   '/world-chess-championship-2026/opengraph-image',
   '/world-chess-championship-2026/live/opengraph-image',
+  '/simulations/*/opengraph-image',
+  ...['world-rapid', 'womens-world-rapid', 'world-blitz', 'womens-world-blitz'].map(event => `/${event}-championship-2026/opengraph-image`),
   ...['/simulations/chess-olympiad-2026', '/simulations/womens-chess-olympiad-2026'].flatMap(event => [
     `${event}/opengraph-image`, `${event}/boards/opengraph-image`, `${event}/players/*/opengraph-image`,
   ]),

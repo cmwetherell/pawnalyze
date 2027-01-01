@@ -54,6 +54,16 @@ are about 14,600 a month. That is about $0.10 a month on Vercel. While a round i
 Lichess answers 429 after a few quick requests and wants a minute of quiet. The job waits once, then leaves the rest for
 the next look. `LICHESS_TOKEN` raises the limit.
 
+### Share images
+
+`app/simulations/[event]/opengraph-image.tsx`, drawn by `lib/events/ogImage.tsx`: the four favorites with their chances (two players
+face to face for a match), the strongest confirmed players while a field is incomplete, and the first four at the end. Player pages
+share their event's image. It is kept with the event's tag and drawn again only when somebody asks for it after a change, from
+the cached event, so it never wakes the database by itself. Sites that show a shared link keep their own copy, often for days.
+
+Satori reads no WebP, so every cut-out has a smaller PNG (`NAME-cut-og.png`) beside it; `npm test` fails when one is missing.
+`OG_OUT=/tmp/og npx tsx --test tests/events/og.test.ts` writes the cards of each stage to a folder, to look at after a change.
+
 ## When the lineup changes
 
 `lib/events/lineup.ts`; every change is kept in the event's `config.lineup` with the day it was seen, and told on its page.
@@ -89,7 +99,7 @@ results, more players listed than there are places. `todo` is work for a person.
   report asks for it.
 - **Cut-out photos**: the pages find a free photo by themselves (FIDE ID, Wikidata, Commons) for everyone in a field of up to 20,
   and for the first ten and the strongest of a bigger one. Photos stay in `elite_photos`, so the next event has them. The health
-  report names those near the top without a cut-out; for one run `scripts/events/cutout.py` and add the credit to `lib/wrb/photos.ts`.
+  report names those near the top without a cut-out; for one run `scripts/events/cutout.py`, commit both files it writes and add the credit to `lib/wrb/photos.ts`.
 - **A result was corrected later than three days after the end**: change the stored event, then open `/revalidate?event=<its address>`.
 - **A new format**: extend `classify` and the simulation, and record a past event of that format as a test.
 
