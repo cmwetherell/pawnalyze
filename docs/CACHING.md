@@ -29,10 +29,24 @@ To refresh a finished event after a correction, open `/revalidate?event=<address
 
 ## What still wakes it
 
-- A deployment: its build reads everything, and the shared cache starts empty (Next.js before 16.5). Group merges.
+- A deployment: its build reads everything once. The shared cache itself survives it (see below).
 - A round being played, and the search for new events twice a day.
 - A visitor's own picks in a scenario explorer, the first time someone makes them.
 - `/api/events/health`.
+
+## Across deployments
+
+Since Next.js 16.5 an entry outlives the deployment that made it. Its key comes from the code of the cached function, all it
+imports, and the environment variables that code reads. So:
+
+- A change to a query, or to a module it imports, reads that data again. Keep those imports few.
+- Cached code may only read environment variables by name (`process.env.POSTGRES_URL`). `process.env[name]` anywhere in its
+  imports, libraries included, ties every entry to one deployment, and each release then wakes the database for an hour or two.
+  The Neon driver does that, so queries use `openDb` (`lib/db.ts`) and the server hands the driver over when it starts
+  (`instrumentation.ts`; a build loads it itself). The lint refuses a direct import.
+- To check after adding a library: `npx next build --experimental-build-mode compile`, then look in
+  `.next/server/server-reference-manifest.json`. Each worker of a cached query should have a `durability`.
+- A deployment no longer hides a forgotten tag. A script that writes to the database must be followed by `/revalidate`.
 
 ## Is it working?
 

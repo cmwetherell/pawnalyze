@@ -1,5 +1,5 @@
 /** The wrb_2026_* tables on Neon: their definitions, and everything the sync writes. Pages read through ./queries. */
-import { createKysely } from '@vercel/postgres-kysely';
+import { openDb } from '@/lib/db';
 import { sql } from 'kysely';
 
 import type { OddsPoint, RoundStatus, WrbEvent, WrbGame, WrbOdds, WrbPlayer, WrbResult, WrbRound, WrbStage } from './types';
@@ -26,7 +26,7 @@ export interface WrbDatabase {
   wrb_2026_odds: OddsTable;
 }
 
-const db = () => createKysely<WrbDatabase>();
+const db = () => openDb<WrbDatabase>();
 
 /** Adds the tables where they do not exist yet; never changes or drops one. */
 export async function ensureTables(): Promise<void> {

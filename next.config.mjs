@@ -19,6 +19,13 @@ const nextConfig = {
         async redirects() {
           return [
             {
+              // The same site at Vercel's own address. Not /api: Vercel's cron may call it there, and does not follow redirects.
+              source: '/:path((?!api/).*)',
+              has: [{ type: 'host', value: 'pawnalyze\\.vercel\\.app' }],
+              destination: 'https://www.pawnalyze.com/:path',
+              permanent: true,
+            },
+            {
               // does not add /docs since basePath: false is set
               source: '/chess-drama/2022/09/05/Analyzing-Allegations-Niemann-Cheating-Scandal.html',
               destination: 'https://blog.pawnalyze.com/chess-drama/2022/09/05/Analyzing-Allegations-Niemann-Cheating-Scandal.html',

@@ -1,5 +1,5 @@
 import { cacheLife, cacheTag } from 'next/cache';
-import { createKysely } from '@vercel/postgres-kysely';
+import { openDb } from '@/lib/db';
 import { sql } from 'kysely';
 
 import { N_ROUNDS } from './config';
@@ -75,7 +75,7 @@ export interface OlympiadDatabase {
   olympiad_2026_games: GamesTable;
 }
 
-const db = () => createKysely<OlympiadDatabase>();
+const db = () => openDb<OlympiadDatabase>();
 
 export const tags = {
   ref: (event: OlympiadEvent) => `olympiad-2026-${event}`,

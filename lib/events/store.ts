@@ -1,5 +1,5 @@
 /** The elite_* tables on Neon. An event is one row, written whole, so a page never sees half a round; forecasts are their own rows. */
-import { createKysely } from '@vercel/postgres-kysely';
+import { openDb } from '@/lib/db';
 import { sql } from 'kysely';
 
 import type { EventConfig, EventForecast, EventOdds, EventPhoto, EventRecord, EventState } from './types';
@@ -28,7 +28,7 @@ export interface EventStore {
   putMeta(key: string, value: string): Promise<void>;
 }
 
-const db = () => createKysely<EventsDatabase>();
+const db = () => openDb<EventsDatabase>();
 /** jsonb comes back parsed. */
 const as = <T>(v: unknown): T => (typeof v === 'string' ? JSON.parse(v) : v) as T;
 
