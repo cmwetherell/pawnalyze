@@ -18,5 +18,4 @@ export default defineConfig([
     rules: restrict(ICONS, FONT, DRIVER),
   },
   { files: ["app/fonts.ts"], rules: restrict(ICONS, IMAGE, DRIVER) },
-  { files: ["instrumentation.ts"], rules: restrict(ICONS, IMAGE, FONT) },
 ]);

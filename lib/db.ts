@@ -12,11 +12,17 @@ export const provideDriver = (connect: (url: string | undefined) => PostgresPool
   (globalThis as Shared)[KEY] = connect;
 };
 
+/** A build does not run instrumentation.ts, but has node_modules: Node loads the driver there, unseen by the bundler.
+ * On a server this import fails, which means instrumentation.ts did not run. */
+async function driverOfBuild(): Promise<(url: string | undefined) => PostgresPool> {
+  const { createPool } = await import(/* turbopackIgnore: true */ '@vercel/postgres') as typeof import('@vercel/postgres');
+  return connectionString => createPool({ connectionString });
+}
+
 export const openDb = <T>(): Kysely<T> => new Kysely<T>({
   dialect: new PostgresDialect({
     pool: async () => {
-      const connect = (globalThis as Shared)[KEY];
-      if (!connect) throw new Error('No database driver: instrumentation.ts did not run');
+      const connect = (globalThis as Shared)[KEY] ?? await driverOfBuild();
       // Read here, by name, so that another database means other cache entries.
       return connect(process.env.POSTGRES_URL);
     },

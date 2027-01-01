@@ -43,7 +43,7 @@ imports, and the environment variables that code reads. So:
 - Cached code may only read environment variables by name (`process.env.POSTGRES_URL`). `process.env[name]` anywhere in its
   imports, libraries included, ties every entry to one deployment, and each release then wakes the database for an hour or two.
   The Neon driver does that, so queries use `openDb` (`lib/db.ts`) and the server hands the driver over when it starts
-  (`instrumentation.ts`). The lint refuses a direct import.
+  (`instrumentation.ts`; a build loads it itself). The lint refuses a direct import.
 - To check after adding a library: `npx next build --experimental-build-mode compile`, then look in
   `.next/server/server-reference-manifest.json`. Each worker of a cached query should have a `durability`.
 - A deployment no longer hides a forgotten tag. A script that writes to the database must be followed by `/revalidate`.
