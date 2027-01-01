@@ -34,6 +34,14 @@ A forecast is made again only when a result, a rating or the field changed: 10,0
 2,500 for a Swiss. The moves on the boards come from Lichess straight to the browser. See below for
 the home page.
 
+### What if
+
+A reader can pick results of games still to play, and the odds follow (`components/events/WhatIf.tsx`). The simulator of the site
+runs in a worker in the reader's browser, 20,000 simulations in under half a second on a computer, so it costs no server time and
+no database. A picked game counts as played: `lib/events/start.ts` gives both the site and the reader the same state to start from.
+Games are listed by round, by game in a match, and by player while the pairings are not known. A move under one point is not
+shown, because two samples differ by that much. A Swiss has none: who meets whom depends on the results.
+
 ### The home page
 
 `lib/home/pick.ts` decides, again every hour and after every change of an event:
@@ -86,6 +94,27 @@ Odds made before a withdrawal was noticed stay as they were published.
 `/api/events/health` lists every event with its problems (`lib/events/checks.ts`). `error` is a fault: a round that is on and
 was not read for 25 minutes, points that differ from Lichess's table, chances that do not add up, a forecast behind the
 results, more players listed than there are places. `todo` is work for a person.
+
+## Posts about an event
+
+`scripts/social/draft.mts` drafts a post for X with one chart; a person posts it. It reads `/api/events/<address>`, which comes
+from the shared cache, so it does not wake the database.
+
+```
+npx tsx scripts/social/draft.mts /tmp/posts tata-steel-masters-2027
+```
+
+`lib/events/story.ts` decides whether the last session of play is worth a post. A day of rapid or blitz is one session.
+
+| Moment | When |
+| --- | --- |
+| Before round 1 | always |
+| A new favorite | at 20% or more, 3 points ahead of the next, and up by 5 |
+| A big move | someone's chance to win moved by 12 points or more |
+| One round left | unless one player is above 95% |
+| The end | always: the winner, and the chance we gave them before round 1 |
+
+On past events that makes 7 posts for the 13 rounds of Tata Steel 2026 and 3 for the 2026 title match.
 
 ## Work for a person
 

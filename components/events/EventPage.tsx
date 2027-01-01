@@ -1,5 +1,3 @@
-import Link from 'next/link';
-
 import { LineChart } from '@/components/charts/LineChart';
 import { Container } from '@/components/layout/Container';
 import { Page } from '@/components/layout/Page';
@@ -7,11 +5,8 @@ import { PageHead } from '@/components/layout/PageHead';
 import { Section } from '@/components/layout/Section';
 import { Callout } from '@/components/ui/Callout';
 import { Explainer } from '@/components/ui/Explainer';
-import { Flag } from '@/components/ui/Flag';
 import { LocalTime } from '@/components/ui/LocalTime';
-import { Meter } from '@/components/ui/Meter';
 import { Row, Rows } from '@/components/ui/Rows';
-import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/Table';
 import { Tag } from '@/components/ui/Tag';
 import { TextLink } from '@/components/ui/TextLink';
 import { BlitzLive } from '@/components/wrb/BlitzLive';
@@ -22,6 +17,7 @@ import { counted, lateOpen, lineupNotes, placesOpen } from '@/lib/events/lineup'
 import { eventHref, type EventData } from '@/lib/events/queries';
 import type { Sibling } from '@/lib/events/siblings';
 import { SIMS } from '@/lib/events/simulate';
+import { whatIfOf } from '@/lib/events/start';
 import { LIVE_SEQ, type EventForecast, type EventRecord } from '@/lib/events/types';
 import { formatPct } from '@/lib/format';
 import { seriesTone } from '@/lib/theme/tones';
@@ -30,6 +26,8 @@ import type { LiveRound } from '@/lib/wrb/live';
 import type { WrbPlayer, WrbRound } from '@/lib/wrb/types';
 import { EventFaces, EventField, EventPhotoCredits, facesOf } from './EventFaces';
 import { MatchFaces } from './MatchFaces';
+import { OddsTable, type OddsPlayer } from './OddsTable';
+import { WhatIf } from './WhatIf';
 
 const CHART_LINES = 6;
 const FIRST_PLACES = 20;
@@ -109,7 +107,7 @@ export function EventPage({ record, forecasts, siblings }: EventData & { sibling
         </Section>
       )}
       {config.tourId && rounds.length > 0 && record.games.length > 0 && <BlitzLive base={href} tours={[config.tourId]} initial={rounds.map(toLive)} over={over} unit={unit} />}
-      {latest && !over && !match && <Odds record={record} forecast={latest} progress={progress} byId={byId} />}
+      {latest && !over && <Odds record={record} forecast={latest} progress={progress} byId={byId} />}
       <History record={record} forecasts={historyOf(forecasts)} progress={progress} byId={byId} />
       {match && done > 0 && <MatchGames record={record} byId={byId} />}
       {done > 0 && !match && (
@@ -150,63 +148,30 @@ function LineupNotes({ record, open }: { record: EventRecord; open: number }) {
   );
 }
 
-function Odds({ record: { config }, forecast, progress: { done, table }, byId }: PartProps & { forecast: EventForecast }) {
-  const rows = config.kind === 'swiss' ? forecast.odds.slice(0, FIRST_PLACES) : forecast.odds;
+function Odds({ record, forecast, progress: { done, table }, byId }: PartProps & { forecast: EventForecast }) {
+  const { config } = record;
+  const start = whatIfOf(record);
+  const match = config.kind === 'match';
+  // The faces over a match give its odds already.
+  if (match && !start) return null;
+  const odds = config.kind === 'swiss' ? forecast.odds.slice(0, FIRST_PLACES) : forecast.odds;
   const [first, second] = favorites(forecast);
   const [a, b] = [first, second].map(o => o && byId.get(o.fideId));
   const place = new Map(table.map(s => [s.fideId, s]));
-  const href = eventHref(config.slug);
+  const players = Object.fromEntries([...byId.values()].filter(p => start || odds.some(o => o.fideId === p.fideId)).map((p): [number, OddsPlayer] => [p.fideId, { name: nameOf(p), flag: p.fed, rating: p.rating, points: formatPoints(place.get(p.fideId)?.points ?? 0) || '0' }]));
+  const shared = { odds, players, base: eventHref(config.slug), top: config.spots?.n ?? 3 };
   return (
     <Section
-      id="odds" title="Who wins"
+      id="odds" title="Who wins" layout={start ? 'wide' : undefined}
       finding={a && (
         <>
           <strong className="font-medium text-ink">{nameOf(a)} wins {formatPct(first.pTitle, 0)} of the simulations</strong>
           {b && <>, {nameOf(b)} {formatPct(second.pTitle, 0)}</>}. {forecastLabel(forecast.seq, done, config.kind)}, {forecast.sims.toLocaleString('en-US')} simulations.
         </>
       )}
-      note="Updated while a round is played, as its games end."
+      note={match ? 'Updated after every game.' : 'Updated while a round is played, as its games end.'}
     >
-      <Table label="Chances to win">
-        <THead>
-          <Tr>
-            <Th>Player</Th>
-            <Th align="right" priority={2}>Rating</Th>
-            {done > 0 && <Th align="right" priority={2}>Points</Th>}
-            <Th align="right" priority={2}>Expected</Th>
-            <Th align="right">Top {config.spots?.n ?? 3}</Th>
-            <Th align="right" width={90}>First</Th>
-            <Th priority={3} width="24%"><span className="sr-only">Chance as a bar</span></Th>
-          </Tr>
-        </THead>
-        <TBody>
-          {rows.map(o => {
-            const p = byId.get(o.fideId);
-            if (!p && o.fideId > 0) return null;
-            if (!p) return (
-              <Tr key={o.fideId}>
-                <Td header muted>To be announced</Td>
-                <Td align="right" priority={2} muted>–</Td>
-                <Td align="right" priority={2}>{o.points.toFixed(1)}</Td>
-                <Td align="right">{formatPct(o.pTop, 0)}</Td>
-                <Td align="right" className="font-medium">{formatPct(o.pTitle)}</Td>
-                <Td priority={3}><Meter value={o.pTitle} max={Math.max(0.5, rows[0].pTitle)} /></Td>
-              </Tr>
-            );
-            return (
-              <Tr key={o.fideId} href={`${href}/players/${o.fideId}`}>
-                <Td header lead={<Flag code={p.fed} decorative />}><Link href={`${href}/players/${o.fideId}`} prefetch={false}>{nameOf(p)}</Link></Td>
-                <Td align="right" priority={2} muted>{p.rating}</Td>
-                {done > 0 && <Td align="right" priority={2}>{formatPoints(place.get(o.fideId)?.points ?? 0) || '0'}</Td>}
-                <Td align="right" priority={2}>{o.points.toFixed(1)}</Td>
-                <Td align="right">{formatPct(o.pTop, 0)}</Td>
-                <Td align="right" className="font-medium">{formatPct(o.pTitle)}</Td>
-                <Td priority={3}><Meter value={o.pTitle} max={Math.max(0.5, rows[0].pTitle)} /></Td>
-              </Tr>
-            );
-          })}
-        </TBody>
-      </Table>
+      {start ? <WhatIf {...shared} start={start} short={Object.fromEntries([...byId.values()].map(p => [p.fideId, familyName(p.name)]))} /> : <OddsTable {...shared} played={done > 0} />}
     </Section>
   );
 }
