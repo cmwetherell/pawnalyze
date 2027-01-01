@@ -13,7 +13,7 @@ export const metadata = pageMeta('About', 'What Pawnalyze is, who makes it, and 
 
 export default function AboutPage() {
   return (
-    <Page kind="landing">
+    <Page data-release-test="2" kind="landing">
       <PageHead title="About Pawnalyze" enter className="pb-6" />
 
       <Section layout="split" ratio="5/7" label="About">
