@@ -236,6 +236,26 @@ test('announced players start with the ratings of the newest list', async () => 
   assert.equal(await rating('prague-masters-2027'), 2600);
 });
 
+test('ratings in the repository need no question, in their month only', async () => {
+  const { source, store, deps } = setUp('tata-steel-masters-2026');
+  const asked: number[] = [];
+  source.rating = async (id?: number) => { asked.push(id ?? 0); throw new Error('HTTP 429 from /'); };
+  const prague = ANNOUNCED.find(a => a.config.slug === 'prague-masters-2027')!;
+  const held = prague.field[0].fideId;
+  const all = [...new Set(ANNOUNCED.flatMap(a => a.field.map(f => f.fideId)))];
+  const fideList = { month: '2027-01', players: Object.fromEntries(all.map(id => [id, { title: 'GM', classical: 2777, rapid: 2700, blitz: 2700 }])) };
+  const rating = async () => (await store.get('prague-masters-2027'))?.players.find(p => p.fideId === held)?.rating;
+  for (const day of [1, 5]) {
+    source.now = Date.UTC(2027, 0, day, 6);
+    const reports = await discover({ ...deps(), fideList });
+    assert.deepEqual([await rating(), asked.length, reports.some(r => r.slug === 'ratings')], [2777, 0, false]);
+  }
+  source.now = Date.UTC(2027, 1, 1, 6);
+  await discover({ ...deps(), fideList });
+  assert.ok(asked.length > 0);
+  assert.equal(await rating(), 2777);
+});
+
 test('a broadcast without the whole field does not take over the announced one', async () => {
   const { source, store, deps } = setUp('tata-steel-masters-2026');
   const { fixture } = source;
@@ -256,5 +276,6 @@ test('the ratings on a FIDE profile page', () => {
   const box = (name: string, value: string) => `<div class="profile-${name} profile-game "><img src="x.svg"><p>${value}</p><p>std</p></div>`;
   const page = `<div class="profile-info-title "><p>Woman Grandmaster</p></div>${box('standart', '2369')}${box('rapid', 'Not rated')}${box('blitz', '2229')}`;
   assert.deepEqual(parseFideProfile(page), { title: 'WGM', classical: 2369, rapid: null, blitz: 2229 });
+  assert.equal(parseFideProfile(page.replace('<p>Woman', '<p>International Master <br>Woman')).title, 'IM');
   assert.throws(() => parseFideProfile('<html>Please try again later</html>'));
 });
