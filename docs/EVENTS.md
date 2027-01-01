@@ -77,6 +77,27 @@ Odds made before a withdrawal was noticed stay as they were published.
 was not read for 25 minutes, points that differ from Lichess's table, chances that do not add up, a forecast behind the
 results, more players listed than there are places. `todo` is work for a person.
 
+## Posts about an event
+
+`scripts/social/draft.mts` drafts a post for X with one chart; a person posts it. It reads `/api/events/<address>`, which comes
+from the shared cache, so it does not wake the database.
+
+```
+npx tsx scripts/social/draft.mts /tmp/posts tata-steel-masters-2027
+```
+
+`lib/events/story.ts` decides whether the last session of play is worth a post. A day of rapid or blitz is one session.
+
+| Moment | When |
+| --- | --- |
+| Before round 1 | always |
+| A new favorite | at 20% or more, 3 points ahead of the next, and up by 5 |
+| A big move | someone's chance to win moved by 12 points or more |
+| One round left | unless one player is above 95% |
+| The end | always: the winner, and the chance we gave them before round 1 |
+
+On past events that makes 7 posts for the 13 rounds of Tata Steel 2026 and 3 for the 2026 title match.
+
 ## Work for a person
 
 - **An event announced, not on Lichess yet**: add it to `ANNOUNCED` in `lib/events/series.ts` as soon as the organizer names
