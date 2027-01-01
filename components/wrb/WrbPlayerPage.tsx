@@ -52,7 +52,7 @@ export async function wrbPlayerMetadata(event: WrbEvent, params: Params): Promis
   const view = playerView(cfg.href, await getWrbData(event), Number(fideId));
   if (!view) return { title: `Player not found | ${cfg.title} | Pawnalyze` };
   const name = `${view.player.title ? `${view.player.title} ` : ''}${nameOf(view.player)}`;
-  return pageMeta(`${name} · ${cfg.title}`, `${name} at the ${cfg.title}: ${formatPoints(view.standing.points)} points after round ${view.done}, ${ordinal(view.standing.rank)} of ${view.table.length}. Every game with replay.`, { path: playerHref(event, view.player.fideId), image: 'site' });
+  return pageMeta(`${name} · ${cfg.title}`, `${name} at the ${cfg.title}: ${formatPoints(view.standing.points)} points after round ${view.done}, ${ordinal(view.standing.rank)} of ${view.table.length}. Every game with replay.`, { path: playerHref(event, view.player.fideId), image: `${cfg.href}/opengraph-image` });
 }
 
 /** One player at one of the four championships: place, performance, every game with a replay. After the Olympiad's player page. */

@@ -6,7 +6,7 @@ X, Y and WIDTH frame the head and chest, as fractions of the photo: X and WIDTH 
 chess set out of the frame where possible. erase and fill mend the result: boxes as fractions of the cut-out, to clear
 somebody in the background or close a hole. Needs numpy, pillow and onnxruntime, and two models of the rembg project
 (https://github.com/danielgatis/rembg/releases/tag/v0.0.0) in MODELS (default /tmp/models): isnet-general-use.onnx, u2net_human_seg.onnx.
-It writes PHOTO.jpg.check.png as well, on a strong color: look at it for holes and leftovers before using the file.
+It writes NAME-cut-og.png beside it, for the share images: commit both. It writes PHOTO.jpg.check.png as well, on a strong color: look at it for holes and leftovers before using the file.
 """
 import os
 import sys
@@ -57,6 +57,8 @@ height = round(cut.height * SIZE[0] / cut.width)
 page = Image.new('RGBA', SIZE)
 page.paste(cut.resize((SIZE[0], height), Image.BICUBIC), (0, SIZE[1] - height))
 page.save(out, quality=84, method=6)
+# The same for the share images, which cannot read WebP (lib/og/faces.tsx).
+page.resize((SIZE[0] // 2, SIZE[1] // 2), Image.LANCZOS).quantize(128, method=Image.Quantize.FASTOCTREE).save(out.replace('.webp', '-og.png'), optimize=True)
 check = Image.new('RGBA', SIZE, (230, 100, 40, 255))
 check.alpha_composite(page)
 check.convert('RGB').save(f'{src}.check.png')

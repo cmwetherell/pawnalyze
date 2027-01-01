@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const player = data?.record.players.find(p => p.fideId === Number(fideId)) ?? former?.out;
   if (!data || !player) return { title: 'Player not found | Pawnalyze' };
   const name = `${player.title ? `${player.title} ` : ''}${printName(player.name, player.fed)}`;
-  return pageMeta(`${name} · ${data.record.config.name}`, former ? `${name} is no longer in the lineup of the ${data.record.config.name}. See who plays and who is likely to win.` : `${name} at the ${data.record.config.name}: place, chances and every game with replay.`, { path: `${eventHref(event)}/players/${player.fideId}`, image: 'site' });
+  return pageMeta(`${name} · ${data.record.config.name}`, former ? `${name} is no longer in the lineup of the ${data.record.config.name}. See who plays and who is likely to win.` : `${name} at the ${data.record.config.name}: place, chances and every game with replay.`, { path: `${eventHref(event)}/players/${player.fideId}`, image: `${eventHref(event)}/opengraph-image` });
 }
 
 export default async function Page({ params }: Props) {
