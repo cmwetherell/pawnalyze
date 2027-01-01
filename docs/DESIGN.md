@@ -584,7 +584,7 @@ Hooks: `usePrefersReducedMotion`, `useTween`, `useNow` and `useMounted` (both in
 
 CSS classes outside Tailwind are four, in `app/globals.css`: `lift` (button hover and press), `nudge` (arrow inside a lifted button), `zoom-frame` (photo inside a link), and the base layer. Inside a `HeroEnter`, a part opts into the entrance with `group-data-[enter]/enter:animate-*`. On a `surface` group, `group-data-[ground=surface]/ground:` is how a component changes its ground.
 
-`/styleguide` (`app/styleguide/page.tsx`, `components/styleguide/*`) renders every component in this section inside the site shell; noindex, out of the sitemap, disallowed in robots. A new component or variant goes there in the same commit. Its numbers are a fixed snapshot (`fixtures.ts`).
+`/styleguide` (`app/styleguide/page.tsx`, `components/styleguide/*`) renders every component in this section inside the site shell; noindex and out of the sitemap (not disallowed in robots: a crawler has to read the page to see its noindex). A new component or variant goes there in the same commit. Its numbers are a fixed snapshot (`fixtures.ts`).
 
 From 1024 to 1439 `SectionBar` shows the buttons in `actions` as icons (the words stay for assistive tech), so give each an icon. It shows as many links as fit on one line (at most 8); the rest, and every section, are in "More", which names the current section when its link is not on the bar. `Breadcrumb` has `compact` (phones show only the parent of the current page), which `PageHead` sets when there is a `switcher` or `crumbActions`. The site menu lists the main links and this year's tournaments (`TOURNAMENT_LINKS` in `layout/nav.ts`). `Section` marks `data-pace`; a surface `SectionGroup` pads to match.
 

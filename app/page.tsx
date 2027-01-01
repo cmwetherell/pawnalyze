@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+
 import { EventFeature } from '@/components/events/EventFeature';
 import { ElocatorStory } from '@/components/home/ElocatorStory';
 import { OddsStory } from '@/components/home/OddsStory';
@@ -8,6 +10,9 @@ import { PageHead } from '@/components/layout/PageHead';
 import { BlitzFeature } from '@/components/wrb/BlitzFeature';
 import { getEvent } from '@/lib/events/queries';
 import { BLITZ, getHomePick } from '@/lib/home/queries';
+
+/** Here and not in the layout: every page without its own address, such as "not found", would take it over. */
+export const metadata: Metadata = { alternates: { canonical: '/' } };
 
 export default async function Home() {
   const { top, results, story } = await getHomePick();
