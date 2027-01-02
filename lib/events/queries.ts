@@ -3,12 +3,13 @@ import { cacheLife, cacheTag } from 'next/cache';
 import { fromDb } from '@/lib/fromDb';
 import type { WrbData } from '@/lib/wrb/queries';
 import type { OddsPoint } from '@/lib/wrb/types';
-import { problemsOf, type Problem } from './checks';
+import { problemsOf, ratingProblems, type Problem } from './checks';
 import { isSlug } from './eligibility';
 import { counted } from './lineup';
 import { favorites, progressOf } from './progress';
 import { windowsOf, type Window } from './schedule';
 import { announcedKey } from './series';
+import { LIST_MONTH } from './ratings';
 import { siblingsOf, type Sibling } from './siblings';
 import { neonStore } from './store';
 import type { EventClock, EventConfig, EventForecast, EventRecord, EventState } from './types';
@@ -136,15 +137,15 @@ export async function getSchedule(): Promise<{ windows: Window[]; lookAt: number
 
 export interface HealthRow { slug: string; name: string; state: EventState; startsAt: string; endsAt: string; round: string; syncedAt: string | null; tour: string | null; problems: Problem[] }
 
-export async function getHealth(now: number): Promise<{ discoveredAt: string | null; events: HealthRow[] }> {
+export async function getHealth(now: number): Promise<{ discoveredAt: string | null; ratings: { month: string | null; problems: Problem[] }; events: HealthRow[] }> {
   return orEmpty('event health', async () => {
-    const [records, at] = await Promise.all([neonStore.list(), neonStore.meta(DISCOVERED)]);
+    const [records, at, month] = await Promise.all([neonStore.list(), neonStore.meta(DISCOVERED), neonStore.meta(LIST_MONTH)]);
     const events = await Promise.all(records.map(async (r): Promise<HealthRow> => ({
       slug: r.config.slug, name: r.config.name, state: r.state, startsAt: r.config.startsAt, endsAt: r.config.endsAt, round: `${progressOf(r).done} of ${r.config.rounds}`,
       syncedAt: r.syncedAt, tour: r.config.tourId, problems: problemsOf(r, r.state === 'published' ? await neonStore.forecasts(r.config.slug) : [], now),
     })));
-    return { discoveredAt: at ? new Date(Number(at)).toISOString() : null, events: events.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)) };
-  }, { discoveredAt: null, events: [] });
+    return { discoveredAt: at ? new Date(Number(at)).toISOString() : null, ratings: { month, problems: ratingProblems(month, records, now) }, events: events.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)) };
+  }, { discoveredAt: null, ratings: { month: null, problems: [] }, events: [] });
 }
 
 /** The event as the components of lib/wrb read one. */

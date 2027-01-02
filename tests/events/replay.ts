@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 
 import type { Tour } from '@/lib/events/eligibility';
 import type { EventSource, FieldEntry } from '@/lib/events/source';
+import type { FideRating, PublishedList } from '@/lib/ratings/fide';
 import { standings } from '@/lib/wrb/standings';
 import type { WrbGame, WrbResult, WrbRound } from '@/lib/wrb/types';
 
@@ -46,7 +47,8 @@ export class Replay implements EventSource {
     }));
     return { tour: this.fixture.tour, rounds, others: [] };
   }
-  async rating() { this.asked++; return { title: 'GM', classical: 2700, rapid: 2650, blitz: null }; }
+  async list(month: string): Promise<PublishedList | null> { void month; return null; }
+  async rating(fideId?: number): Promise<FideRating> { void fideId; this.asked++; return { title: 'GM', classical: 2700, rapid: 2650, blitz: null }; }
   async games(_id: string, _rounds: WrbRound[], only?: WrbRound) { this.asked++; return this.visible(this.robin).filter(g => !only || g.roundId === only.roundId); }
   async field(): Promise<FieldEntry[]> {
     this.asked++;

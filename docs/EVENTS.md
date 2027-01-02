@@ -25,7 +25,7 @@ One Vercel cron (`vercel.json`) calls `/api/cron/events` every 3 minutes, all ye
 | No round on | Reads a cached schedule and ends. No Lichess, and no database unless the cache has expired. |
 | Every 3 hours from two days before a published event | The same look as the one below, for late changes of the lineup. |
 | Twice a day | Looks at Lichess's broadcasts for new events up to 21 days ahead, and refreshes fields and pairings. It looks again 45 minutes after the start of an event whose field was still unknown. |
-| The first and the fourth day of a month | Reads the ratings of announced players from FIDE's new list (`lib/events/ratings.ts`), until their event begins. They come from `lib/events/fide-list.json` when it holds this month's list, since FIDE does not answer our server; run `npx tsx scripts/events/fide-list.mts` after the 1st and after adding players to `ANNOUNCED`. Players missing from it are read from Lichess, 16 at a time; after a refusal the rest waits six hours, because every look wakes the database. |
+| At those looks | Takes the ratings of announced players from FIDE's list of the month, until their event begins. See Ratings below. |
 | Classical round on | Reads it every 6 minutes. |
 | Rapid or blitz round on | Reads it every 3 minutes. |
 | Three days after the end | Looks no more. The page stays in the shared cache; see [CACHING.md](CACHING.md). |
@@ -71,6 +71,21 @@ the cached event, so it never wakes the database by itself. Sites that show a sh
 
 Satori reads no WebP, so every cut-out has a smaller PNG (`NAME-cut-og.png`) beside it; `npm test` fails when one is missing.
 `OG_OUT=/tmp/og npx tsx --test tests/events/og.test.ts` writes the cards of each stage to a folder, to look at after a change.
+
+## Ratings
+
+`npx tsx scripts/ratings/fide.mts` reads FIDE's three monthly lists (classical, rapid and blitz: about 33 MB), checks them and writes
+the strong players, and everybody announced, to `lib/ratings/list.json`. The recurring check runs it and merges the change. FIDE
+cannot be reached from Vercel or from GitHub Actions: connections time out. Run it behind a proxy with `NODE_USE_ENV_PROXY=1`.
+The site takes ratings from the file when it looks for events (`lib/events/ratings.ts`), if it is the one of the month.
+
+| What happens | What is done |
+| --- | --- |
+| FIDE corrects a list | The next run writes the file again if an announced player changed; the site takes it over at its next look. |
+| The list fails a check (`faultsOf` in `lib/ratings/fide.ts`) | The file stays as it is and the script says why. |
+| No list by the 4th | The site asks Lichess, 16 players at a time. After a refusal the rest waits six hours. |
+| Lichess refuses too | The ratings from before stay. The health report says so from the 3rd: an error when an event is less than a week away. |
+| An announced player is on no list, or has another name there | The file is written, and the script fails with the name: look at the FIDE ID. |
 
 ## When the lineup changes
 

@@ -2,18 +2,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { problemsOf } from '@/lib/events/checks';
+import { problemsOf, ratingProblems } from '@/lib/events/checks';
 import { classify, eventName, isCandidate, isElite, isMatch, isSlug, slugOf } from '@/lib/events/eligibility';
 import { photoOf } from '@/lib/events/photos';
 import { placesOpen } from '@/lib/events/lineup';
 import { latestForecast, progressOf } from '@/lib/events/progress';
-import { periodOf } from '@/lib/events/ratings';
+import { LIST_MONTH } from '@/lib/events/ratings';
 import { dueNow, windowsOf } from '@/lib/events/schedule';
 import { ANNOUNCED } from '@/lib/events/series';
-import { parseFideProfile } from '@/lib/events/source';
 import { memoryStore } from '@/lib/events/store';
 import { discover, nextLook, syncEvents, type SyncDeps } from '@/lib/events/sync';
 import { LIVE_SEQ, type EventRecord } from '@/lib/events/types';
+import type { PublishedList } from '@/lib/ratings/fide';
 import { Replay } from './replay';
 
 const HOUR = 3_600_000;
@@ -218,17 +218,16 @@ test('announced players start with the ratings of the newest list', async () => 
   await discover(deps());
   assert.ok(source.asked < 5, 'read once a list');
   list = 2720;
-  source.now = Date.UTC(2027, 0, 1, 6);
+  source.now = Date.UTC(2027, 0, 4, 6);
   await all();
   assert.equal(await rating('tata-steel-masters-2027'), 2720);
   assert.notEqual((await store.forecasts('tata-steel-masters-2027'))[0].basis, before);
   // An event that has begun keeps the ratings it began with.
   list = 2600;
-  source.now = Date.UTC(2027, 1, 1, 6);
+  source.now = Date.UTC(2027, 1, 4, 6);
   await all();
   assert.equal(await rating('tata-steel-masters-2027'), 2720);
   assert.equal(await rating('prague-masters-2027'), 2600);
-  assert.deepEqual([Date.UTC(2027, 1, 3), Date.UTC(2027, 1, 4)].map(periodOf), ['2027-02a', '2027-02b']);
   // Refused by Lichess: the ratings stay, and so do the pages.
   source.rating = async () => { throw new Error('HTTP 429 from /'); };
   source.now = Date.UTC(2027, 1, 5);
@@ -236,26 +235,70 @@ test('announced players start with the ratings of the newest list', async () => 
   assert.equal(await rating('prague-masters-2027'), 2600);
 });
 
-test('ratings in the repository need no question, in their month only', async () => {
+/** A published list in which everybody announced has the same ratings. */
+const listOf = (month: string, rating: number, ids = ANNOUNCED.flatMap(a => a.field.map(f => f.fideId))): PublishedList => ({
+  v: 1, month, modified: `${month}-01T00:00:00Z`, rows: { classical: 580_000, rapid: 500_000, blitz: 330_000 }, players: Object.fromEntries(ids.map(id => [id, ['GM', rating, rating, rating]])),
+});
+
+test('the list of the month comes before Lichess, and corrections to it are taken over', async () => {
   const { source, store, deps } = setUp('tata-steel-masters-2026');
+  const rating = async () => (await store.get('prague-masters-2027'))?.players[0].rating;
   const asked: number[] = [];
-  source.rating = async (id?: number) => { asked.push(id ?? 0); throw new Error('HTTP 429 from /'); };
-  const prague = ANNOUNCED.find(a => a.config.slug === 'prague-masters-2027')!;
-  const held = prague.field[0].fideId;
-  const all = [...new Set(ANNOUNCED.flatMap(a => a.field.map(f => f.fideId)))];
-  const fideList = { month: '2027-01', players: Object.fromEntries(all.map(id => [id, { title: 'GM', classical: 2777, rapid: 2700, blitz: 2700 }])) };
-  const rating = async () => (await store.get('prague-masters-2027'))?.players.find(p => p.fideId === held)?.rating;
-  // Lichess may answer on the 1st with last month's ratings.
-  await store.putMeta('fide-ratings', JSON.stringify({ [held]: { title: 'GM', classical: 2700, rapid: 2700, blitz: 2700, period: '2027-01a' } }));
-  for (const day of [1, 5]) {
-    source.now = Date.UTC(2027, 0, day, 6);
-    const reports = await discover({ ...deps(), fideList });
-    assert.deepEqual([await rating(), asked.length, reports.some(r => r.slug === 'ratings')], [2777, 0, false]);
-  }
+  source.rating = async (id?: number) => { asked.push(id ?? 0); return { title: 'GM', classical: 2650, rapid: 2650, blitz: 2650 }; };
+  // Lichess answered first, with an old list.
+  const all = async () => { for (let i = 0; i < 4; i++) await discover(deps()); };
+  source.now = Date.UTC(2027, 0, 5);
+  await all();
+  assert.equal(await rating(), 2650);
+  asked.length = 0;
+  let list = listOf('2027-01', 2777);
+  source.list = async month => (month === list.month ? list : null);
+  await discover(deps());
+  assert.deepEqual([await rating(), asked.length, await store.meta(LIST_MONTH)], [2777, 0, '2027-01']);
+  list = listOf('2027-01', 2778);
+  await discover(deps());
+  assert.equal(await rating(), 2778);
+  // Nobody is asked on the first days of a month without a list, and the look is not made sooner for it.
   source.now = Date.UTC(2027, 1, 1, 6);
-  await discover({ ...deps(), fideList });
+  const report = (await discover(deps())).find(r => r.slug === 'ratings');
+  assert.deepEqual([await rating(), asked.length, report?.lookAgain, report?.notes], [2778, 0, undefined, ['ratings: no FIDE list of 2027-02 yet']]);
+  // From the 4th Lichess stands in, and the list wins again when it comes.
+  source.now = Date.UTC(2027, 1, 4, 6);
+  await all();
   assert.ok(asked.length > 0);
-  assert.equal(await rating(), 2777);
+  assert.equal(await rating(), 2650);
+  list = listOf('2027-02', 2780);
+  await discover(deps());
+  assert.equal(await rating(), 2780);
+});
+
+test('a player who is not on the list is asked for at Lichess; a broken list changes nothing', async () => {
+  const { source, store, deps } = setUp('tata-steel-masters-2026');
+  const [absent, ...others] = ANNOUNCED.find(a => a.config.slug === 'prague-masters-2027')!.field.map(f => f.fideId);
+  const asked: number[] = [];
+  source.now = Date.UTC(2027, 0, 2);
+  source.list = async () => listOf('2027-01', 2777, [...others, ...ANNOUNCED.flatMap(a => a.field.map(f => f.fideId)).filter(id => id !== absent)]);
+  source.rating = async (id?: number) => { asked.push(id ?? 0); return { title: 'GM', classical: 2700, rapid: 2700, blitz: 2700 }; };
+  await discover(deps());
+  assert.deepEqual(asked, [absent]);
+  source.list = async () => { throw new Error('the FIDE list of 2027-01 is damaged'); };
+  const before = JSON.stringify((await store.get('prague-masters-2027'))?.players);
+  const report = (await discover(deps())).find(r => r.slug === 'ratings');
+  assert.match(report?.notes[0] ?? '', /damaged/);
+  assert.equal(JSON.stringify((await store.get('prague-masters-2027'))?.players), before);
+});
+
+test('old ratings are reported before an event needs the new ones', async () => {
+  const { source, store, deps } = setUp('tata-steel-masters-2026');
+  source.now = Date.UTC(2027, 1, 1);
+  await discover(deps());
+  const records = await store.list();
+  const level = (month: string | null, now: number) => ratingProblems(month, records, now).map(p => p.level).join();
+  assert.equal(level('2027-01', Date.UTC(2027, 1, 2)), '');
+  assert.equal(level('2027-01', Date.UTC(2027, 1, 5)), 'todo');
+  assert.equal(level('2027-01', Date.UTC(2027, 1, 12)), 'error');
+  assert.equal(level('2027-02', Date.UTC(2027, 1, 12)), '');
+  assert.equal(level('2027-02', Date.UTC(2027, 2, 12)), '');
 });
 
 test('a broadcast without the whole field does not take over the announced one', async () => {
@@ -272,12 +315,4 @@ test('a broadcast without the whole field does not take over the announced one',
   assert.deepEqual(await pass(0), ['published', 'prague27', 6, 4, 0]);
   assert.deepEqual(await pass(1), ['published', 'prague27', 6, 4, 0]);
   assert.deepEqual(await pass(10), ['published', 'prague27', 10, 0, 1]);
-});
-
-test('the ratings on a FIDE profile page', () => {
-  const box = (name: string, value: string) => `<div class="profile-${name} profile-game "><img src="x.svg"><p>${value}</p><p>std</p></div>`;
-  const page = `<div class="profile-info-title "><p>Woman Grandmaster</p></div>${box('standart', '2369')}${box('rapid', 'Not rated')}${box('blitz', '2229')}`;
-  assert.deepEqual(parseFideProfile(page), { title: 'WGM', classical: 2369, rapid: null, blitz: 2229 });
-  assert.equal(parseFideProfile(page.replace('<p>Woman', '<p>International Master <br>Woman')).title, 'IM');
-  assert.throws(() => parseFideProfile('<html>Please try again later</html>'));
 });

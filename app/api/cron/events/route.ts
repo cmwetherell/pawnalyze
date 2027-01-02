@@ -5,7 +5,6 @@ import { findPhotos } from '@/lib/events/photos';
 import { ANNOUNCED_SEEN, DISCOVERED, EVENTS_TAG, NEXT_LOOK, SCHEDULE_TAG, eventTag, getSchedule } from '@/lib/events/queries';
 import { dueNow } from '@/lib/events/schedule';
 import { announcedKey } from '@/lib/events/series';
-import fideList from '@/lib/events/fide-list.json';
 import { lichessSource, patient } from '@/lib/events/source';
 import { ensureTables, neonStore } from '@/lib/events/store';
 import { SETTLES, discover, nextLook, syncEvents, type EventReport, type SyncDeps } from '@/lib/events/sync';
@@ -39,7 +38,7 @@ export async function GET(req: NextRequest) {
     const stopAt = now + (looking ? DISCOVER_BUDGET_MS : LIVE_BUDGET_MS);
     const deps: SyncDeps = {
       source: patient(lichessSource, stopAt), store: neonStore, photos: findPhotos, now, pause: () => new Promise(resolve => setTimeout(resolve, PAUSE_MS)),
-      stopAt, fideList,
+      stopAt,
     };
     let reports: EventReport[];
     if (looking) {

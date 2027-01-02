@@ -8,7 +8,7 @@ import { eventModel } from './model';
 import { handmade } from './photos';
 import { counted, fieldFrom, lateOpen, lineupOf, placesOpen } from './lineup';
 import { progressOf } from './progress';
-import { fideRatings, ratedAs, type FideList, type FideRatings } from './ratings';
+import { fideRatings, ratedAs, type FideRatings } from './ratings';
 import { ANNOUNCED, OVERRIDES, type Announced } from './series';
 import { SIMS, forecastEvent } from './simulate';
 import { startOf } from './start';
@@ -40,8 +40,6 @@ export interface SyncDeps {
   pause: () => Promise<void>;
   /** No new work after this moment. */
   stopAt: number;
-  /** This month's ratings as the repository has them. */
-  fideList?: FideList;
 }
 
 export interface EventReport { slug: string; state: string; changed: boolean; forecasts: number[]; notes: string[]; /** The field is unknown until then. */ lookAgain?: number }
@@ -74,8 +72,9 @@ export async function discover(deps: SyncDeps): Promise<EventReport[]> {
   };
 
   // Announced fields need no broadcast, so their pages do not depend on Lichess.
-  const { ratings, left, note } = await fideRatings(ANNOUNCED.filter(a => Date.parse(a.config.startsAt) > now).flatMap(a => a.field.map(f => f.fideId)), deps);
-  if (left > 0) reports.push({ slug: 'ratings', state: '', changed: false, forecasts: [], notes: [note ?? `${left} left for the next pass`], lookAgain: now + (note ? 360 : 10) * 60_000 });
+  const { ratings, left, refused, note } = await fideRatings(ANNOUNCED.filter(a => Date.parse(a.config.startsAt) > now).flatMap(a => a.field.map(f => f.fideId)), deps);
+  // Without a list the next regular look does: nobody is waiting for it, and every look wakes the database.
+  if (left > 0 || note) reports.push({ slug: 'ratings', state: '', changed: false, forecasts: [], notes: [note ?? `${left} left for the next pass`], ...(left > 0 && { lookAgain: now + (refused ? 360 : 10) * 60_000 }) });
   for (const a of ANNOUNCED) await run(a.config.slug, report => announce(a, ratings, report, deps));
 
   const known = await store.list();

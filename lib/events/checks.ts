@@ -1,4 +1,5 @@
 /** What has to be true of an event at any time. The health route shows what is not; the recurring check acts on it. Pure. */
+import { monthOf } from '@/lib/ratings/fide';
 import { whitePoints } from '@/lib/wrb/standings';
 import { handmade } from './photos';
 import { counted, hasBegun, lateOpen, placesOpen } from './lineup';
@@ -15,6 +16,16 @@ export function finishedOdds(record: EventRecord): EventOdds[] | null {
 }
 
 export interface Problem { level: 'error' | 'todo'; text: string }
+
+/** Without a new list the site goes on with last month's ratings and nothing looks broken, so it has to be said. */
+export function ratingProblems(listMonth: string | null, records: EventRecord[], now: number): Problem[] {
+  const month = monthOf(now);
+  const waiting = records.filter(r => r.state === 'published' && !r.config.tourId && Date.parse(r.config.startsAt) > now);
+  if (listMonth === month || waiting.length === 0) return [];
+  const soon = waiting.some(r => Date.parse(r.config.startsAt) - now < 7 * DAY);
+  if (new Date(now).getUTCDate() < 3 && !waiting.some(r => Date.parse(r.config.startsAt) - now < 2 * DAY)) return [];
+  return [{ level: soon ? 'error' : 'todo', text: `the ratings are from FIDE's list of ${listMonth ?? 'an unknown month'}, not ${month}. Run scripts/ratings/fide.mts` }];
+}
 
 const STALE_MS = 25 * 60_000;
 const DAY = 86_400_000;

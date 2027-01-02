@@ -1,5 +1,6 @@
 /** Lichess broadcasts as the sync reads them. The replay test brings recorded ones. */
 import { lichessAuth } from '@/lib/live/token';
+import { readPublished, type FideRating, type PublishedList } from '@/lib/ratings/fide';
 import { parseGames } from '@/lib/wrb/sources';
 import { parseRoundName } from '@/lib/wrb/config';
 import type { WrbGame, WrbPlayer, WrbRound } from '@/lib/wrb/types';
@@ -10,14 +11,14 @@ const LICHESS = 'https://lichess.org';
 export interface FieldEntry extends WrbPlayer { score: number | null; played: number; rank: number | null }
 export interface TourRead { tour: Tour; rounds: WrbRound[]; /** Rounds that are not "Round 5": playoffs, mostly. */ others: string[] }
 
-export interface FideRating { title: string | null; classical: number | null; rapid: number | null; blitz: number | null }
-
 export interface EventSource {
   /** Big broadcasts, coming and current. */
   tours(): Promise<Tour[]>;
   tour(id: string): Promise<TourRead>;
   field(id: string): Promise<FieldEntry[]>;
-  /** What the newest FIDE list says of one player; null where they have no rating. */
+  /** FIDE's list of a month as scripts/ratings/fide.mts wrote it; null while there is none. */
+  list(month: string): Promise<PublishedList | null>;
+  /** What Lichess has of one player: the second choice, as it can be a list behind and refuses many questions. */
   rating(fideId: number): Promise<FideRating>;
   /** One round, or all of them. */
   games(id: string, rounds: WrbRound[], only?: WrbRound): Promise<WrbGame[]>;
@@ -53,25 +54,14 @@ export const parseEventGames = (pgn: string, rounds: WrbRound[]): WrbGame[] => p
 
 const PGN = 'pgn?clocks=false&comments=false';
 
-/** FIDE's titles as Lichess writes them. */
-const TITLES: Record<string, string> = {
-  Grandmaster: 'GM', 'International Master': 'IM', 'FIDE Master': 'FM', 'Candidate Master': 'CM',
-  'Woman Grandmaster': 'WGM', 'Woman Intl. Master': 'WIM', 'Woman International Master': 'WIM', 'Woman FIDE Master': 'WFM', 'Woman Candidate Master': 'WCM',
-};
-
-/** The three ratings on a player's page at FIDE, and the first title, which is the highest; an error when it is not such a page. */
-export function parseFideProfile(html: string): FideRating {
-  const of = (name: string) => new RegExp(`class="profile-${name}[^>]*>[\\s\\S]{0,300}?<p>\\s*([^<]*)<`).exec(html)?.[1].trim();
-  const [classical, rapid, blitz] = ['standart', 'rapid', 'blitz'].map(of);
-  if (classical === undefined || rapid === undefined || blitz === undefined) throw new Error('no ratings on the FIDE page');
-  const number = (v: string) => (/^\d{4}$/.test(v) ? Number(v) : null);
-  return { title: TITLES[of('info-title') ?? ''] ?? null, classical: number(classical), rapid: number(rapid), blitz: number(blitz) };
-}
-
 export const lichessSource: EventSource = {
   tours: async () => (await get('/api/broadcast?nb=100', 'application/x-ndjson')).split('\n').filter(Boolean).map(l => (JSON.parse(l) as { tour: Tour }).tour),
   tour: async id => parseTour(JSON.parse(await get(`/api/broadcast/${id}`, 'application/json')) as { tour: Tour; rounds?: RoundJson[] }),
   field: async id => parseField(JSON.parse(await get(`/broadcast/${id}/players`, 'application/json')) as PlayerJson[]),
+  list: async month => {
+    const { default: list } = await import('@/lib/ratings/list.json');
+    return list.month === month ? readPublished(list, month) : null;
+  },
   rating: async fideId => {
     const p = JSON.parse(await get(`/api/fide/player/${fideId}`, 'application/json')) as { title?: string; standard?: number; rapid?: number; blitz?: number };
     return { title: p.title ?? null, classical: p.standard ?? null, rapid: p.rapid ?? null, blitz: p.blitz ?? null };
@@ -94,5 +84,5 @@ export function patient(source: EventSource, stopAt: number): EventSource {
       return ask(...args);
     }
   };
-  return { tours: twice(source.tours), tour: twice(source.tour), field: twice(source.field), rating: source.rating, games: twice(source.games) };
+  return { tours: twice(source.tours), tour: twice(source.tour), field: twice(source.field), list: source.list, rating: source.rating, games: twice(source.games) };
 }
