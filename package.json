@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint . && node scripts/check-drift.mjs && node scripts/check-theme.mjs app/tokens.css",
     "theme": "node scripts/gen-tokens.mjs && node scripts/check-theme.mjs app/tokens.css",
-    "test": "tsx --test tests/events/*.test.ts tests/ratings/*.test.ts"
+    "test": "tsx --test tests/events/*.test.ts tests/ratings/*.test.ts tests/db/*.test.ts"
   },
   "dependencies": {
     "@next/third-parties": "16.5.3",
