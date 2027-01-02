@@ -16,7 +16,7 @@ export interface EventSource {
   tours(): Promise<Tour[]>;
   tour(id: string): Promise<TourRead>;
   field(id: string): Promise<FieldEntry[]>;
-  /** FIDE's list of a month as our workflow published it; null while there is none. */
+  /** FIDE's list of a month as scripts/ratings/fide.mts wrote it; null while there is none. */
   list(month: string): Promise<PublishedList | null>;
   /** What Lichess has of one player: the second choice, as it can be a list behind and refuses many questions. */
   rating(fideId: number): Promise<FideRating>;
@@ -54,18 +54,13 @@ export const parseEventGames = (pgn: string, rounds: WrbRound[]): WrbGame[] => p
 
 const PGN = 'pgn?clocks=false&comments=false';
 
-/** The list our workflow publishes each month (.github/workflows/fide-ratings.yml). */
-export const publishedUrl = (month: string): string => `https://github.com/cmwetherell/pawnalyze/releases/download/fide-ratings/fide-${month}.json`;
-
 export const lichessSource: EventSource = {
   tours: async () => (await get('/api/broadcast?nb=100', 'application/x-ndjson')).split('\n').filter(Boolean).map(l => (JSON.parse(l) as { tour: Tour }).tour),
   tour: async id => parseTour(JSON.parse(await get(`/api/broadcast/${id}`, 'application/json')) as { tour: Tour; rounds?: RoundJson[] }),
   field: async id => parseField(JSON.parse(await get(`/broadcast/${id}/players`, 'application/json')) as PlayerJson[]),
   list: async month => {
-    const res = await fetch(publishedUrl(month), { signal: AbortSignal.timeout(15_000), cache: 'no-store' });
-    if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`HTTP ${res.status} for the FIDE list of ${month}`);
-    return readPublished(await res.json(), month);
+    const { default: list } = await import('@/lib/ratings/list.json');
+    return list.month === month ? readPublished(list, month) : null;
   },
   rating: async fideId => {
     const p = JSON.parse(await get(`/api/fide/player/${fideId}`, 'application/json')) as { title?: string; standard?: number; rapid?: number; blitz?: number };

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { doubtsOf, faultsOf, isStrong, monthOf, readPublished, rowReader, stampOf, type PublishedList } from '@/lib/ratings/fide';
@@ -38,8 +39,7 @@ const december = list('2026-12', () => 2500);
 test('a month is compared with the one before', () => {
   const normal = list('2027-01', i => 2500 + (i % 3 === 0 ? 8 : 0));
   assert.deepEqual(faultsOf(normal, december), []);
-  assert.deepEqual(faultsOf(normal, null), []);
-  assert.match(faultsOf({ ...normal, rows: { ...normal.rows, rapid: 20_000 } }, null).join(), /only 20000 players in the rapid/);
+  assert.match(faultsOf({ ...normal, rows: { ...normal.rows, rapid: 20_000 } }, december).join(), /only 20000 players in the rapid/);
   assert.match(faultsOf({ ...normal, rows: { ...normal.rows, blitz: 300_000 } }, december).join(), /the month before/);
   assert.match(faultsOf(list('2027-01', i => (i < 100 ? null : 2510)), december).join(), /100 of 2000 strong players are missing/);
   assert.match(faultsOf(list('2027-01', i => (i < 50 ? 2100 : 2510)), december).join(), /50 of 2000 strong players moved/);
@@ -62,4 +62,9 @@ test('the site takes only the right month in the right shape', () => {
   for (const bad of [null, 'x', {}, { ...good, v: 2 }]) assert.throws(() => readPublished(bad, '2027-01'), /not the FIDE list/);
   assert.throws(() => readPublished(list('2027-01', () => 2600, 10), '2027-01'), /damaged/);
   assert.throws(() => readPublished({ ...good, players: { ...good.players, 1: ['GM', '2600', null, null] } }, '2027-01'), /damaged/);
+});
+
+test('the list in the repository can be used', () => {
+  const held = JSON.parse(readFileSync(new URL('../../lib/ratings/list.json', import.meta.url), 'utf8')) as PublishedList;
+  assert.equal(readPublished(held, held.month), held);
 });

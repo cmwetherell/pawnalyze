@@ -1,6 +1,6 @@
 /**
  * FIDE's monthly rating lists: reading the text files, and deciding whether a new list can be trusted. Pure.
- * scripts/ratings/fide.mts downloads the files and publishes the result; the site reads only what was published.
+ * scripts/ratings/fide.mts downloads the files and writes list.json; the site reads only that.
  */
 
 export type Clock = 'classical' | 'rapid' | 'blitz';
@@ -8,7 +8,7 @@ export const CLOCKS: Clock[] = ['classical', 'rapid', 'blitz'];
 
 export interface FideRating { title: string | null; classical: number | null; rapid: number | null; blitz: number | null }
 
-/** What is published for a month. A player is [title, classical, rapid, blitz]; null where they have no rating. */
+/** What the site keeps of a month, in list.json. A player is [title, classical, rapid, blitz]; null where they have no rating. */
 export interface PublishedList {
   v: 1;
   month: string;
@@ -45,13 +45,12 @@ export const isStrong = (r: Row): boolean => r.rating >= (r.woman ? 2200 : 2400)
 
 const ROWS: Record<Clock, number> = { classical: 400_000, rapid: 350_000, blitz: 220_000 };
 
-/** Why a list must not be published; empty when it may be. `before` is the last month's list, if one was published. */
-export function faultsOf(list: PublishedList, before: PublishedList | null): string[] {
+/** Why a list must not be used; empty when it may be. `before` is the list used so far. */
+export function faultsOf(list: PublishedList, before: PublishedList): string[] {
   const out: string[] = [];
   for (const [i, clock] of CLOCKS.entries()) {
     const rows = list.rows[clock];
     if (rows < ROWS[clock]) out.push(`only ${rows} players in the ${clock} list`);
-    if (!before) continue;
     if (rows < before.rows[clock] * 0.97) out.push(`${clock}: ${rows} players, ${before.rows[clock]} the month before`);
     const pairs = Object.entries(before.players).flatMap(([id, p]) => (p[i + 1] === null ? [] : [[p[i + 1] as number, list.players[id]?.[i + 1] ?? null] as const]));
     const kept = pairs.filter((p): p is readonly [number, number] => p[1] !== null);
@@ -74,7 +73,7 @@ export function doubtsOf(list: PublishedList, names: Map<number, string>, announ
 }
 
 const isRating = (v: unknown) => v === null || (Number.isInteger(v) && (v as number) >= 1000 && (v as number) <= 3000);
-/** The site's own check of what it downloaded: the right month, and the right shape. */
+/** The site's own check of what it was given: the right month, and the right shape. */
 export function readPublished(json: unknown, month: string): PublishedList {
   const l = json as PublishedList | null;
   if (l?.v !== 1 || l.month !== month || typeof l.players !== 'object' || l.players === null) throw new Error(`not the FIDE list of ${month}`);

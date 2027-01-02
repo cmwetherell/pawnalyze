@@ -24,7 +24,7 @@ export function ratingProblems(listMonth: string | null, records: EventRecord[],
   if (listMonth === month || waiting.length === 0) return [];
   const soon = waiting.some(r => Date.parse(r.config.startsAt) - now < 7 * DAY);
   if (new Date(now).getUTCDate() < 3 && !waiting.some(r => Date.parse(r.config.startsAt) - now < 2 * DAY)) return [];
-  return [{ level: soon ? 'error' : 'todo', text: `the ratings are from FIDE's list of ${listMonth ?? 'an unknown month'}, not ${month}. See the workflow "FIDE ratings"` }];
+  return [{ level: soon ? 'error' : 'todo', text: `the ratings are from FIDE's list of ${listMonth ?? 'an unknown month'}, not ${month}. Run scripts/ratings/fide.mts` }];
 }
 
 const STALE_MS = 25 * 60_000;

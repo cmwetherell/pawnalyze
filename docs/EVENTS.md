@@ -74,19 +74,18 @@ Satori reads no WebP, so every cut-out has a smaller PNG (`NAME-cut-og.png`) bes
 
 ## Ratings
 
-`.github/workflows/fide-ratings.yml` reads FIDE's three monthly lists (classical, rapid and blitz: about 33 MB), checks them and
-publishes the strong players, and everybody announced, as `fide-<month>.json` in the release `fide-ratings`. It needs no secret and
-no deployment. The site reads that file when it looks for events (`lib/events/ratings.ts`).
+`npx tsx scripts/ratings/fide.mts` reads FIDE's three monthly lists (classical, rapid and blitz: about 33 MB), checks them and writes
+the strong players, and everybody announced, to `lib/ratings/list.json`. The recurring check runs it and merges the change. FIDE
+cannot be reached from Vercel or from GitHub Actions: connections time out. Run it behind a proxy with `NODE_USE_ENV_PROXY=1`.
+The site takes ratings from the file when it looks for events (`lib/events/ratings.ts`), if it is the one of the month.
 
-| What happens | What the site does |
+| What happens | What is done |
 | --- | --- |
-| FIDE corrects a list | The workflow reads it again every Monday; the site takes the change over at its next look. |
-| The list fails a check (`faultsOf` in `lib/ratings/fide.ts`) | Nothing is published, the workflow fails and GitHub sends a mail. |
-| No list by the 4th | Lichess is asked, 16 players at a time. After a refusal the rest waits six hours. |
+| FIDE corrects a list | The next run writes the file again if an announced player changed; the site takes it over at its next look. |
+| The list fails a check (`faultsOf` in `lib/ratings/fide.ts`) | The file stays as it is and the script says why. |
+| No list by the 4th | The site asks Lichess, 16 players at a time. After a refusal the rest waits six hours. |
 | Lichess refuses too | The ratings from before stay. The health report says so from the 3rd: an error when an event is less than a week away. |
-| An announced player is on no list, or has another name there | The list is published, and the workflow fails with the name: look at the FIDE ID. |
-
-A pull request that changes this code runs it on the real lists and publishes nothing. By hand: `npx tsx scripts/ratings/fide.mts /tmp/out 2027-01` writes the file without publishing it.
+| An announced player is on no list, or has another name there | The file is written, and the script fails with the name: look at the FIDE ID. |
 
 ## When the lineup changes
 

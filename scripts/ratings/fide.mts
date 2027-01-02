@@ -1,20 +1,20 @@
 /**
- * Reads FIDE's three rating lists of a month and writes what the site needs of them: npx tsx scripts/ratings/fide.mts OUT [month] [--new-only]
- * .github/workflows/fide-ratings.yml runs it and publishes OUT/fide-<month>.json. Nothing is written when the list fails a check
- * or says the same as the published one. --new-only leaves
- * FIDE alone when the month is published already. OUT/doubts.txt names announced players whose FIDE ID looks wrong. Needs `unzip`.
+ * Reads FIDE's three rating lists of a month and writes what the site needs of them to lib/ratings/list.json:
+ * npx tsx scripts/ratings/fide.mts [month]
+ * The recurring check runs it, as FIDE cannot be reached from Vercel or GitHub Actions. The file stays as it is when the new
+ * list fails a check, or when it changes nothing for the announced players, so that a commit is worth a deployment. Needs `unzip`.
  */
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 import { ANNOUNCED } from '@/lib/events/series';
-import { publishedUrl } from '@/lib/events/source';
 import { CLOCKS, doubtsOf, faultsOf, isStrong, monthOf, rowReader, stampOf, type Clock, type PublishedList } from '@/lib/ratings/fide';
 
 const FILE: Record<Clock, string> = { classical: 'standard', rapid: 'rapid', blitz: 'blitz' };
+const OUT = 'lib/ratings/list.json';
 const TRIES = 4;
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -42,16 +42,7 @@ async function download(clock: Clock, month: string): Promise<{ path: string; mo
   }
 }
 
-const published = async (month: string): Promise<PublishedList | null> => {
-  const res = await fetch(publishedUrl(month));
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`HTTP ${res.status} for the published list of ${month}`);
-  return await res.json() as PublishedList;
-};
-
-async function build(month: string, out: string): Promise<'absent' | 'same' | 'new' | 'published already'> {
-  const now = await published(month);
-  if (now && newOnly) return 'published already';
+async function build(month: string, before: PublishedList): Promise<'absent' | 'same' | 'new'> {
   const files: Partial<Record<Clock, { path: string; modified: string }>> = {};
   for (const clock of CLOCKS) {
     const file = await download(clock, month);
@@ -59,11 +50,9 @@ async function build(month: string, out: string): Promise<'absent' | 'same' | 'n
     if (!file) return 'absent';
     files[clock] = file;
   }
-  const [y, m] = month.split('-').map(Number);
-  const before = await published(monthOf(Date.UTC(y, m - 2, 1)));
   const announced = ANNOUNCED.filter(a => Date.parse(a.config.endsAt) > Date.now()).flatMap(a => a.field);
-  // Who was there last month stays, so that nobody disappears by losing a few points.
-  const wanted = new Set([...announced.map(f => f.fideId), ...Object.keys(before?.players ?? {}).map(Number)]);
+  // Who was there before stays, so that nobody disappears by losing a few points.
+  const wanted = new Set([...announced.map(f => f.fideId), ...Object.keys(before.players).map(Number)]);
   const names = new Map<number, string>();
   const list: PublishedList = { v: 1, month, modified: CLOCKS.map(c => files[c]!.modified).sort().at(-1)!, rows: { classical: 0, rapid: 0, blitz: 0 }, players: {} };
   // First who is strong in any of the three, then their ratings in all of them.
@@ -85,23 +74,20 @@ async function build(month: string, out: string): Promise<'absent' | 'same' | 'n
     }
   }
   const faults = faultsOf(list, before);
-  if (faults.length > 0) throw new Error(`the list of ${month} is not published:\n  ${faults.join('\n  ')}`);
+  if (faults.length > 0) throw new Error(`the list of ${month} is not used:\n  ${faults.join('\n  ')}`);
   const doubts = doubtsOf(list, names, announced);
-  if (doubts.length > 0) writeFileSync(join(out, 'doubts.txt'), `${[...new Set(doubts)].join('\n')}\n`);
-  console.log(`${month}: ${Object.keys(list.players).length} players of ${CLOCKS.map(c => `${list.rows[c]} ${c}`).join(', ')}; ${before ? 'compared with the month before' : 'NO month before to compare with'}; ${doubts.length} doubts`);
-  // FIDE writes the files again every evening; only a changed player counts as news.
-  if (now && JSON.stringify(now.players) === JSON.stringify(list.players)) return 'same';
-  writeFileSync(join(out, `fide-${month}.json`), JSON.stringify(list));
+  if (doubts.length > 0) { process.exitCode = 1; console.error(`Look at these FIDE IDs in lib/events/series.ts:\n  ${[...new Set(doubts)].join('\n  ')}`); }
+  console.log(`${month}: ${Object.keys(list.players).length} players of ${CLOCKS.map(c => `${list.rows[c]} ${c}`).join(', ')}; compared with ${before.month}`);
+  // FIDE writes the files again every evening.
+  if (before.month === month && announced.every(f => JSON.stringify(before.players[f.fideId]) === JSON.stringify(list.players[f.fideId]))) return 'same';
+  // A player a line, so that a change can be read.
+  const { players, ...head } = list;
+  writeFileSync(OUT, `${JSON.stringify(head).slice(0, -1)},"players":{\n${Object.entries(players).map(([id, p]) => `"${id}":${JSON.stringify(p)}`).join(',\n')}\n}}\n`);
   return 'new';
 }
 
-const newOnly = process.argv.includes('--new-only');
-const [out, asked] = process.argv.slice(2).filter(a => a && !a.startsWith('--'));
-mkdirSync(out, { recursive: true });
 const today = new Date();
-const month = asked ?? monthOf(today.getTime());
-const state = await build(month, out);
-console.log(`${month}: ${state}`);
-if (state === 'absent' && (asked || today.getUTCDate() >= 3)) throw new Error(`FIDE has no list of ${month}`);
-// It can come a day or two early.
-if (!asked && today.getUTCDate() >= 28) { const next = monthOf(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 1)); console.log(`${next}: ${await build(next, out)}`); }
+const month = process.argv[2] ?? monthOf(today.getTime());
+const state = await build(month, JSON.parse(readFileSync(OUT, 'utf8')) as PublishedList);
+console.log(`${month}: ${state === 'absent' ? 'FIDE has no list yet' : state === 'same' ? 'nothing new for the announced players' : `written to ${OUT}`}`);
+if (state === 'absent' && (process.argv[2] || today.getUTCDate() >= 3)) process.exitCode = 1;
