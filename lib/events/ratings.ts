@@ -1,49 +1,60 @@
-/** Ratings of announced players, read again when FIDE's list for the month is out, so that an event starts with the ones that count for it. */
-import type { FideRating } from './source';
+/** Ratings of announced players, from FIDE's list of the month, so that an event starts with the ones that count for it. */
+import { monthOf, ratingIn, type FideRating, type PublishedList } from '@/lib/ratings/fide';
 import type { SyncDeps } from './sync';
 import type { EventClock } from './types';
 
 const KEY = 'fide-ratings';
+/** The last month whose list from FIDE was used. */
+export const LIST_MONTH = 'fide-list-month';
 /** Lichess does not like many questions at once; the rest is read ten minutes later. */
 const AT_ONCE = 16;
+/** From this day Lichess is asked when there is no list: before, it may still give last month's ratings. */
+const LICHESS_FROM = 4;
 
+/** `period` is the month a rating is from. */
 export type FideRatings = Record<string, FideRating & { period: string }>;
 
-/** FIDE's list of one month for the announced players, kept in the repository: FIDE does not answer our server. */
-export interface FideList { month: string; players: Record<string, FideRating> }
-
-/** FIDE's list comes on the 1st. Lichess can take a few days to bring it in, so it is read a second time from the 4th. */
-export function periodOf(now: number): string {
-  const d = new Date(now);
-  return `${d.toISOString().slice(0, 7)}${d.getUTCDate() < 4 ? 'a' : 'b'}`;
-}
-
-/** The ratings known for these players, after reading some of those that are out of date. */
-export async function fideRatings(ids: number[], { source, store, now, pause, stopAt, fideList }: SyncDeps): Promise<{ ratings: FideRatings; left: number; note?: string }> {
-  const ratings = JSON.parse((await store.meta(KEY)) ?? '{}') as FideRatings;
-  const period = periodOf(now);
-  // What the repository holds of this month's list is final and needs no question.
-  const final = `${period.slice(0, 7)}b`;
-  const held = fideList?.month === period.slice(0, 7) ? fideList.players : {};
-  // It also replaces what Lichess said on the first days, which may still be last month's list.
-  const unread = [...new Set(ids)].filter(id => ratings[id]?.period !== final && (held[id] || ratings[id]?.period !== period));
-  for (const id of unread) if (held[id]) ratings[id] = { ...held[id], period: final };
-  const old = unread.filter(id => !held[id]);
-  let read = 0;
-  let note: string | undefined;
+/** The ratings known for these players. FIDE's list first; then Lichess; then whatever was known before. */
+export async function fideRatings(ids: number[], { source, store, now, pause, stopAt }: SyncDeps): Promise<{ ratings: FideRatings; left: number; refused: boolean; note?: string }> {
+  if (ids.length === 0) return { ratings: {}, left: 0, refused: false };
+  const stored = (await store.meta(KEY)) ?? '{}';
+  const ratings = JSON.parse(stored) as FideRatings;
+  const month = monthOf(now);
+  const notes: string[] = [];
+  let list: PublishedList | null = null;
   try {
-    for (const id of old.slice(0, AT_ONCE)) {
+    list = await source.list(month);
+    if (!list) notes.push(`no FIDE list of ${month} yet`);
+  } catch (err) {
+    notes.push(err instanceof Error ? err.message : String(err));
+  }
+
+  const missing: number[] = [];
+  for (const id of new Set(ids)) {
+    const r = list && ratingIn(list, id);
+    // Always taken over: FIDE corrects a list during the month, and Lichess may have answered first.
+    if (r) ratings[id] = { ...r, period: month };
+    else if (ratings[id]?.period !== month) missing.push(id);
+  }
+  const ask = list || new Date(now).getUTCDate() >= LICHESS_FROM ? missing : [];
+  let read = 0;
+  let refused = false;
+  try {
+    for (const id of ask.slice(0, AT_ONCE)) {
       if (Date.now() > stopAt) break;
-      ratings[id] = { ...await source.rating(id), period };
+      ratings[id] = { ...await source.rating(id), period: month };
       read++;
       await pause();
     }
   } catch (err) {
     // The ratings of the last list do until then.
-    note = `ratings: ${err instanceof Error ? err.message : String(err)}`;
+    refused = true;
+    notes.push(err instanceof Error ? err.message : String(err));
   }
-  if (read > 0 || old.length < unread.length) await store.putMeta(KEY, JSON.stringify(ratings));
-  return { ratings, left: old.length - read, note };
+  const text = JSON.stringify(ratings);
+  if (text !== stored) await store.putMeta(KEY, text);
+  if (list && (await store.meta(LIST_MONTH)) !== month) await store.putMeta(LIST_MONTH, month);
+  return { ratings, left: ask.length - read, refused, ...(notes.length > 0 && { note: `ratings: ${notes.join('; ')}` }) };
 }
 
 /** What replaces the announced title and rating of a player; nothing where the list has none. */
